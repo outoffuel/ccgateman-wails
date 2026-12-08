@@ -1,0 +1,24 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+      - renovate
+  categories:
+    - title: 新機能 (Features)
+      labels:
+        - enhancement
+        - feature
+    - title: バグ修正 (Bug Fixes)
+      labels:
+        - bug
+        - fix
+    - title: UI / UX 改善
+      labels:
+        - ui
+        - ux
+        - design
+    - title: その他の変更 (Other Changes)
+      labels:
+        - "*"
