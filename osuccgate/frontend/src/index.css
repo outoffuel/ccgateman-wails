@@ -10,23 +10,100 @@
 }
 
 @layer components {
-  /* M3 State Layers & Reusable Tokens (Lightweight for WebKitGTK/WebView2) */
+  /* ========================================================================
+     Material Design 3 (M3) × デジタル庁デザインシステム (DADS) 統合トークン
+     - M3 の面階層・角丸・軽量 transition-colors (WebKitGTK/WebView2最適化) を維持
+     - DADS 準拠の 2重フォーカスインジケーター (#FFD43D + #000000) と明確なボタン階層
+     - 44px 基準の操作ターゲット領域、色のみに依存しない形状区別、aria-disabled 対応
+     ======================================================================== */
+
   .m3-card-elevated {
     @apply bg-m3-surface-container-lowest rounded-3xl border border-m3-outline-variant shadow-m3-1;
   }
   .m3-card-filled {
     @apply bg-m3-surface-container-low rounded-3xl border border-m3-outline-variant;
   }
+
+  /* 氏名表示の視認性向上（半角スペース1つでも語間を明瞭に表示） */
+  .name-display {
+    word-spacing: 0.25em;
+  }
+
+  /* DADS 規定 2重フォーカスインジケーター */
+  .dads-focus:focus-visible,
+  .m3-btn-filled:focus-visible,
+  .m3-btn-tonal:focus-visible,
+  .m3-btn-outlined:focus-visible,
+  .m3-btn-text:focus-visible,
+  .m3-btn-danger:focus-visible,
+  .m3-btn-danger-outlined:focus-visible,
+  .m3-btn-warning:focus-visible,
+  .m3-input-outlined:focus-visible {
+    outline: 4px solid #000000;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px #ffd43d;
+  }
+
+  /* 1. 塗りボタン (Solid Fill / Primary) */
   .m3-btn-filled {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-m3-primary hover:bg-blue-700 text-m3-on-primary font-bold text-xs px-5 py-2.5 shadow-m3-1 transition-colors duration-150 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-m3-primary hover:bg-[#00118F] active:bg-[#000B5C] text-m3-on-primary font-bold text-xs px-5 min-h-[40px] border-2 border-transparent shadow-m3-1 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
   }
+
+  /* 2. トーナルボタン (M3 Filled Tonal) */
   .m3-btn-tonal {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-m3-secondary-container hover:bg-sky-200 text-m3-on-secondary-container font-bold text-xs px-4 py-2 transition-colors duration-150 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-m3-secondary-container hover:bg-sky-200 text-m3-on-secondary-container font-bold text-xs px-4 min-h-[38px] border border-m3-outline-variant/60 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
   }
+
+  /* 3. アウトラインボタン (DADS Outline / Secondary) */
   .m3-btn-outlined {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-m3-outline bg-m3-surface-container-lowest hover:bg-m3-surface-container-high active:bg-m3-surface-container-highest text-m3-on-surface-variant font-bold text-xs px-4 py-2 transition-colors duration-150 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-2 border-m3-primary bg-m3-surface-container-lowest hover:bg-m3-primary-container/50 active:bg-m3-primary-container text-m3-primary font-bold text-xs px-4 min-h-[38px] transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
   }
+
+  /* 3b. ニュートラルアウトライン (キャンセル・クリア等の補助二次操作) */
+  .m3-btn-neutral {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-[1.5px] border-m3-outline bg-m3-surface-container-lowest hover:bg-m3-surface-container-high active:bg-m3-surface-container-highest text-m3-on-surface font-bold text-xs px-4 min-h-[38px] transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+  .m3-btn-neutral:focus-visible {
+    outline: 4px solid #000000;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px #ffd43d;
+  }
+
+  /* 4. テキストボタン (DADS Text Button / 下線付き) */
+  .m3-btn-text {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-transparent hover:bg-m3-primary-container/50 text-m3-primary font-bold text-xs px-3 min-h-[34px] underline underline-offset-4 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+
+  /* 5. 破壊的操作ボタン (DADS Error Solid / Outlined) */
+  .m3-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-m3-error hover:bg-[#8C1D18] text-m3-on-error font-bold text-xs px-5 min-h-[40px] border-2 border-transparent shadow-m3-1 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+
+  .m3-btn-danger-outlined {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-m3-error bg-m3-surface-container-lowest hover:bg-m3-error-container text-m3-error font-bold text-xs px-3.5 min-h-[34px] transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+
+  /* 6. 注意アクションボタン (Warning) */
+  .m3-btn-warning {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-m3-warning hover:bg-[#8F4D00] text-m3-on-warning font-bold text-xs px-4 min-h-[36px] border-2 border-transparent shadow-m3-1 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+
+  /* サイズ調整 (DADS 44px 大サイズ / テーブル内コンパクトサイズ) */
+  .dads-target-lg {
+    min-height: 44px;
+    padding-left: 22px;
+    padding-right: 22px;
+    font-size: 0.875rem;
+  }
+
+  .dads-target-xs {
+    min-height: 32px;
+    padding-left: 12px;
+    padding-right: 12px;
+    font-size: 0.75rem;
+  }
+
   .m3-input-outlined {
-    @apply w-full text-xs px-4 py-2.5 rounded-xl bg-m3-surface-container-lowest border border-m3-outline text-m3-on-surface placeholder:text-m3-on-surface-variant focus:outline-none focus:border-m3-primary focus:ring-2 focus:ring-m3-primary/20 transition-colors duration-150;
+    @apply w-full text-xs px-4 py-2.5 rounded-xl bg-m3-surface-container-lowest border border-m3-outline text-m3-on-surface placeholder:text-m3-on-surface-variant focus:outline-none focus:border-m3-primary transition-colors duration-150;
   }
 }

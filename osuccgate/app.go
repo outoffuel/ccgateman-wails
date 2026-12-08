@@ -44,48 +44,83 @@ func NewApp(version string) *App {
 
 // resolveDatabasePath データベースファイルの最適なパスを解決する
 func resolveDatabasePath() string {
+	exePath, _ := os.Executable()
+	cwd, _ := os.Getwd()
+	return resolveDatabasePathFrom(os.Getenv("OSUCCGATE_DB_PATH"), exePath, cwd)
+}
+
+func resolveDatabasePathFrom(envPath, exePath, cwd string) string {
 	// 1. 環境変数による明示的な指定があれば最優先
-	if envPath := os.Getenv("OSUCCGATE_DB_PATH"); envPath != "" {
+	if strings.TrimSpace(envPath) != "" {
 		return envPath
 	}
 
-	// 2. 実行ファイルと同じディレクトリのDB (本番バイナリ実行時)
-	if exePath, err := os.Executable(); err == nil {
-		exeDir := filepath.Dir(exePath)
-		// 一時ディレクトリ(go run等)でなければチェック
-		if !strings.Contains(exeDir, "go-build") && !strings.Contains(exeDir, "/tmp") && !strings.Contains(exeDir, "\\Temp") {
-			candidate := filepath.Join(exeDir, "osuccgate.db")
-			if fi, err := os.Stat(candidate); err == nil && !fi.IsDir() {
-				return candidate
+	isTempExe := true
+	exeDir := ""
+	exeCandidate := ""
+	if exePath != "" {
+		exeDir = filepath.Dir(exePath)
+		lowerDir := strings.ToLower(filepath.ToSlash(exeDir))
+		if !strings.Contains(lowerDir, "go-build") && filepath.Clean(exeDir) != filepath.Clean(os.TempDir()) {
+			isTempExe = false
+			exeCandidate = filepath.Join(exeDir, "osuccgate.db")
+			// 実行ファイルと同じディレクトリに実データ入りのDBがあれば最優先 (本番配置)
+			if db.CountDBRecords(exeCandidate) > 0 {
+				return exeCandidate
 			}
 		}
 	}
 
-	// 3. カレントディレクトリおよび関連パス候補
-	cwd, _ := os.Getwd()
-	candidates := []string{
-		filepath.Join(cwd, "build", "bin", "osuccgate.db"),
-		filepath.Join(cwd, "osuccgate", "build", "bin", "osuccgate.db"),
-		filepath.Join(cwd, "osuccgate", "osuccgate.db"),
-		filepath.Join(cwd, "osuccgate.db"),
+	// 2. 候補パス一覧を重複除去して収集
+	var rawCandidates []string
+	if exeCandidate != "" {
+		rawCandidates = append(rawCandidates, exeCandidate)
+	}
+	// build/bin 配下の実行ファイルからはプロジェクト直下の osuccgate.db も探索対象にする
+	if exeDir != "" && strings.EqualFold(filepath.Base(exeDir), "bin") && strings.EqualFold(filepath.Base(filepath.Dir(exeDir)), "build") {
+		rawCandidates = append(rawCandidates, filepath.Join(exeDir, "..", "..", "osuccgate.db"))
+	}
+	if cwd != "" {
+		rawCandidates = append(rawCandidates,
+			filepath.Join(cwd, "osuccgate.db"),
+			filepath.Join(cwd, "osuccgate", "osuccgate.db"),
+			filepath.Join(cwd, "build", "bin", "osuccgate.db"),
+			filepath.Join(cwd, "osuccgate", "build", "bin", "osuccgate.db"),
+		)
 	}
 
-	// 既にサイズが存在する (データが入っている) DBがあれば最も大きいものを優先
+	seen := make(map[string]bool, len(rawCandidates))
 	var bestCandidate string
-	var maxBytes int64 = 0
-	for _, c := range candidates {
-		if fi, err := os.Stat(c); err == nil && !fi.IsDir() {
-			if fi.Size() > maxBytes {
-				maxBytes = fi.Size()
-				bestCandidate = c
-			}
+	bestRecords := 0
+	var bestSize int64
+
+	for _, raw := range rawCandidates {
+		c := filepath.Clean(raw)
+		key := strings.ToLower(c)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+
+		fi, err := os.Stat(c)
+		if err != nil || fi.IsDir() {
+			continue
+		}
+		records := db.CountDBRecords(c)
+		if records > bestRecords || (records > 0 && records == bestRecords && fi.Size() > bestSize) {
+			bestRecords = records
+			bestSize = fi.Size()
+			bestCandidate = c
 		}
 	}
-	if bestCandidate != "" && maxBytes > 0 {
+	if bestCandidate != "" && bestRecords > 0 {
 		return bestCandidate
 	}
 
-	// 4. フォールバック
+	// 3. いずれの候補にもデータが無い場合 (初回起動): 実行ディレクトリまたはカレントディレクトリに新規作成
+	if !isTempExe && exeCandidate != "" {
+		return exeCandidate
+	}
 	if cwd != "" {
 		return filepath.Join(cwd, "osuccgate.db")
 	}
@@ -126,6 +161,21 @@ func (a *App) startup(ctx context.Context) {
 	// LAN向けWeb管理者サーバーの起動 (ポート 8080)
 	a.httpServer = server.NewHTTPServer(a.dbManager, a.gateService, 8080, a.adminPin, assets, a.updater, a.appVersion)
 	a.httpServer.Start()
+
+	// 自動アップデート再起動の直前にHTTPサーバ(ポート8080)等を解放し、新プロセスとのポート競合を防止
+	if a.updater != nil {
+		a.updater.OnBeforeRestart = func() {
+			if a.gateService != nil {
+				a.gateService.StopScheduler()
+			}
+			if a.nfcReader != nil {
+				a.nfcReader.Stop()
+			}
+			if a.httpServer != nil {
+				a.httpServer.Stop()
+			}
+		}
+	}
 }
 
 // domReady is called after front-end resources have been loaded
@@ -389,4 +439,37 @@ func (a *App) ApplyUpdate() error {
 		return fmt.Errorf("failed to check release before updating: %w", err)
 	}
 	return a.updater.ApplyUpdate(ctx, info)
+}
+
+// DiagnoseLedger 紙台帳との照合・整合性診断を実行する
+func (a *App) DiagnoseLedger(fiscalYear int, maxNormalNo int) (*db.LedgerDiagnosis, error) {
+	return a.dbManager.DiagnoseLedger(fiscalYear, maxNormalNo)
+}
+
+// SaveLedgerAudit 紙台帳との照合チェック結果を履歴に保存する
+func (a *App) SaveLedgerAudit(fiscalYear int, checkedCount int, matchedCount int, mismatchCount int, mode string, firstMismatchNo string, note string) (*db.LedgerAuditRecord, error) {
+	return a.dbManager.SaveLedgerAudit(&db.LedgerAuditRecord{
+		FiscalYear:      fiscalYear,
+		CheckedCount:    checkedCount,
+		MatchedCount:    matchedCount,
+		MismatchCount:   mismatchCount,
+		Mode:            mode,
+		FirstMismatchNo: firstMismatchNo,
+		Note:            note,
+	})
+}
+
+// PreviewCompactAdminNos 開始番号指定の部分前詰めドライラン結果を返す
+func (a *App) PreviewCompactAdminNos(fiscalYear int, startNo int, maxBound int) (*db.CompactionPreview, error) {
+	return a.dbManager.PreviewCompactAdminNos(fiscalYear, startNo, maxBound)
+}
+
+// ApplyCompactAdminNos 開始番号指定の部分前詰めを実行し、Undoスナップショットを保存する
+func (a *App) ApplyCompactAdminNos(fiscalYear int, startNo int, maxBound int) (*db.CompactionResult, error) {
+	return a.dbManager.ApplyCompactAdminNos(fiscalYear, startNo, maxBound)
+}
+
+// UndoLastCompactAdminNos 直前の部分前詰めをスナップショットから復元する
+func (a *App) UndoLastCompactAdminNos(fiscalYear int) (*db.UndoCompactionResult, error) {
+	return a.dbManager.UndoLastCompactAdminNos(fiscalYear)
 }

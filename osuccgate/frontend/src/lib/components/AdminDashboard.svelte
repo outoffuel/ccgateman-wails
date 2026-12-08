@@ -64,6 +64,8 @@
   let isLoading = false;
   let pendingForceReload = false;
   let lastLoadedTab = null;
+  let connectionError = '';
+  let consecutiveFailures = 0;
 
   // ユーザーモーダル制御
   let isUserModalOpen = false;
@@ -86,15 +88,29 @@
     const targetFY = selectedFiscalYear;
 
     try {
+      let anySuccess = false;
+      let lastErrorMsg = '';
+      const track = (promise, label) =>
+        promise
+          .then((res) => {
+            anySuccess = true;
+            return res;
+          })
+          .catch((e) => {
+            console.warn(`${label} error:`, e);
+            lastErrorMsg = e?.message || '通信エラー';
+            return null;
+          });
+
       // 初回またはタブ切り替え、明示的更新時は全データ取得
       if (forceAll || lastLoadedTab !== activeTab) {
         const [s, l, u, i, m, years] = await Promise.all([
-          GetDashboardStats(targetFY).catch(e => { console.warn('GetDashboardStats error:', e); return null; }),
-          GetRecentLogs(500, targetFY).catch(e => { console.warn('GetRecentLogs error:', e); return null; }),
-          GetAllUsers(targetFY).catch(e => { console.warn('GetAllUsers error:', e); return null; }),
-          GetCurrentInsideUsers().catch(e => { console.warn('GetCurrentInsideUsers error:', e); return null; }),
-          GetMonthlyStats(targetFY).catch(e => { console.warn('GetMonthlyStats error:', e); return null; }),
-          GetAvailableFiscalYears().catch(e => { console.warn('GetAvailableFiscalYears error:', e); return [targetFY]; })
+          track(GetDashboardStats(targetFY), 'GetDashboardStats'),
+          track(GetRecentLogs(500, targetFY), 'GetRecentLogs'),
+          track(GetAllUsers(targetFY), 'GetAllUsers'),
+          track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers'),
+          track(GetMonthlyStats(targetFY), 'GetMonthlyStats'),
+          track(GetAvailableFiscalYears(), 'GetAvailableFiscalYears')
         ]);
 
         if (s) stats = s;
@@ -105,17 +121,24 @@
         if (years && years.length > 0) {
           availableFiscalYears = years;
         }
-        lastLoadedTab = activeTab;
+        if (anySuccess) {
+          lastLoadedTab = activeTab;
+          consecutiveFailures = 0;
+          connectionError = '';
+        } else {
+          consecutiveFailures += 1;
+          connectionError = lastErrorMsg || 'サーバーに接続できません';
+        }
         return;
       }
 
       // 5秒ごとの定期ポーリングではアクティブタブに必要なデータのみ最小限に取得
       if (activeTab === 'dashboard') {
         const [s, l, i, m] = await Promise.all([
-          GetDashboardStats(targetFY).catch(e => { console.warn(e); return null; }),
-          GetRecentLogs(500, targetFY).catch(e => { console.warn(e); return null; }),
-          GetCurrentInsideUsers().catch(e => { console.warn(e); return null; }),
-          GetMonthlyStats(targetFY).catch(e => { console.warn(e); return null; })
+          track(GetDashboardStats(targetFY), 'GetDashboardStats'),
+          track(GetRecentLogs(500, targetFY), 'GetRecentLogs'),
+          track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers'),
+          track(GetMonthlyStats(targetFY), 'GetMonthlyStats')
         ]);
         if (s) stats = s;
         if (l) logs = l;
@@ -123,24 +146,36 @@
         if (m?.rows) monthlyStatsRows = m.rows;
       } else if (activeTab === 'logs') {
         const [l, i] = await Promise.all([
-          GetRecentLogs(500, targetFY).catch(e => { console.warn(e); return null; }),
-          GetCurrentInsideUsers().catch(e => { console.warn(e); return null; })
+          track(GetRecentLogs(500, targetFY), 'GetRecentLogs'),
+          track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers')
         ]);
         if (l) logs = l;
         if (i) insideUsers = i;
       } else if (activeTab === 'inside') {
-        const i = await GetCurrentInsideUsers().catch(e => { console.warn(e); return null; });
+        const i = await track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers');
         if (i) insideUsers = i;
       } else if (activeTab === 'users') {
         const [u, i] = await Promise.all([
-          GetAllUsers(targetFY).catch(e => { console.warn(e); return null; }),
-          GetCurrentInsideUsers().catch(e => { console.warn(e); return null; })
+          track(GetAllUsers(targetFY), 'GetAllUsers'),
+          track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers')
         ]);
         if (u) users = u;
         if (i) insideUsers = i;
       }
+
+      if (anySuccess) {
+        consecutiveFailures = 0;
+        connectionError = '';
+      } else {
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= 2) {
+          connectionError = lastErrorMsg || 'サーバーに接続できません';
+        }
+      }
     } catch (e) {
       console.error('Failed to load DB data:', e);
+      consecutiveFailures += 1;
+      connectionError = e?.message || 'サーバーに接続できません';
     } finally {
       isLoading = false;
       if (pendingForceReload) {
@@ -153,6 +188,12 @@
   // タブ切り替え時にオンデマンドでデータ取得
   $: if (activeTab && mounted) {
     loadData();
+  }
+
+  function handleVisibilityChange() {
+    if (typeof document !== 'undefined' && !document.hidden && mounted) {
+      loadData(false);
+    }
   }
 
   onMount(async () => {
@@ -169,11 +210,20 @@
     }
     mounted = true;
     await loadData(true);
-    refreshTimer = setInterval(() => loadData(false), 5000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    refreshTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      loadData(false);
+    }, 5000);
   });
 
   onDestroy(() => {
     if (refreshTimer) clearInterval(refreshTimer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
   });
 
   // ダッシュボード・履歴タブ用の成形済みログ
@@ -317,8 +367,9 @@
 
       <!-- 1. ダッシュボード -->
       <button 
+        type="button"
         on:click={() => activeTab = 'dashboard'}
-        class="w-full flex items-center gap-3.5 px-4 py-3 text-sm rounded-full transition-colors duration-150 {activeTab === 'dashboard' ? 'bg-m3-secondary-container text-m3-on-secondary-container font-bold' : 'text-m3-on-surface-variant font-medium hover:bg-m3-surface-container-high hover:text-m3-on-surface'}"
+        class="dads-focus w-full flex items-center gap-3.5 px-4 py-3 text-sm rounded-full transition-colors duration-150 {activeTab === 'dashboard' ? 'bg-m3-secondary-container text-m3-on-secondary-container font-bold' : 'text-m3-on-surface-variant font-medium hover:bg-m3-surface-container-high hover:text-m3-on-surface'}"
       >
         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
@@ -328,8 +379,9 @@
 
       <!-- 2. 入退室履歴 -->
       <button 
+        type="button"
         on:click={() => activeTab = 'logs'}
-        class="w-full flex items-center gap-3.5 px-4 py-3 text-sm rounded-full transition-colors duration-150 {activeTab === 'logs' ? 'bg-m3-secondary-container text-m3-on-secondary-container font-bold' : 'text-m3-on-surface-variant font-medium hover:bg-m3-surface-container-high hover:text-m3-on-surface'}"
+        class="dads-focus w-full flex items-center gap-3.5 px-4 py-3 text-sm rounded-full transition-colors duration-150 {activeTab === 'logs' ? 'bg-m3-secondary-container text-m3-on-secondary-container font-bold' : 'text-m3-on-surface-variant font-medium hover:bg-m3-surface-container-high hover:text-m3-on-surface'}"
       >
         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -339,8 +391,9 @@
 
       <!-- 3. 在室中メンバー -->
       <button 
+        type="button"
         on:click={() => activeTab = 'inside'}
-        class="w-full flex items-center justify-between px-4 py-3 text-sm rounded-full transition-colors duration-150 {activeTab === 'inside' ? 'bg-m3-secondary-container text-m3-on-secondary-container font-bold' : 'text-m3-on-surface-variant font-medium hover:bg-m3-surface-container-high hover:text-m3-on-surface'}"
+        class="dads-focus w-full flex items-center justify-between px-4 py-3 text-sm rounded-full transition-colors duration-150 {activeTab === 'inside' ? 'bg-m3-secondary-container text-m3-on-secondary-container font-bold' : 'text-m3-on-surface-variant font-medium hover:bg-m3-surface-container-high hover:text-m3-on-surface'}"
       >
         <div class="flex items-center gap-3.5">
           <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -357,8 +410,9 @@
 
       <!-- 4. ユーザー管理 (利用者マスター) -->
       <button 
+        type="button"
         on:click={() => activeTab = 'users'}
-        class="w-full flex items-center gap-3.5 px-4 py-3 text-sm rounded-full transition-colors duration-150 {activeTab === 'users' ? 'bg-m3-secondary-container text-m3-on-secondary-container font-bold' : 'text-m3-on-surface-variant font-medium hover:bg-m3-surface-container-high hover:text-m3-on-surface'}"
+        class="dads-focus w-full flex items-center gap-3.5 px-4 py-3 text-sm rounded-full transition-colors duration-150 {activeTab === 'users' ? 'bg-m3-secondary-container text-m3-on-secondary-container font-bold' : 'text-m3-on-surface-variant font-medium hover:bg-m3-surface-container-high hover:text-m3-on-surface'}"
       >
         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
@@ -366,31 +420,35 @@
         <span>ユーザー管理</span>
       </button>
 
-      <!-- システム・キオスク操作セクション -->
-      <div class="pt-4 mt-4 border-t border-m3-outline-variant space-y-1">
+      <!-- システム・キオスク操作セクション (M3 × DADS: 簡潔ラベル + aria-label) -->
+      <div class="pt-4 mt-4 border-t border-m3-outline-variant space-y-2">
         <div class="px-4 py-1 text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider">
           システム操作
         </div>
 
         <button 
+          type="button"
           on:click={() => isAdvancedOpen = true}
-          class="w-full flex items-center gap-3.5 px-4 py-2.5 text-xs font-semibold rounded-full text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high transition-colors duration-150"
+          aria-label="高度な操作・CSV入出力を開く"
+          class="m3-btn-neutral w-full justify-start"
         >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
           </svg>
-          <span>高度な操作 / CSV</span>
+          <span>管理メニュー</span>
         </button>
 
         <button 
+          type="button"
           on:click={onBackToKiosk}
-          class="w-full flex items-center gap-3.5 px-4 py-2.5 text-xs font-semibold rounded-full text-m3-primary hover:bg-m3-primary-container transition-colors duration-150"
+          aria-label="キオスク打刻画面へ戻る"
+          class="m3-btn-tonal w-full justify-start"
         >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 17l-5-5m0 0l5-5m-5 5h12"/>
           </svg>
-          <span>キオスク画面に戻る</span>
+          <span>戻る</span>
         </button>
       </div>
     </nav>
@@ -426,17 +484,19 @@
         </span>
       </div>
 
-      <!-- 右側：全画面切替 (M3 Outlined Pill Button) & 管理者チップ -->
+      <!-- 右側：全画面 (M3 × DADS Outlined Pill Button) & 管理者チップ -->
       <div class="flex items-center gap-3">
         <button 
+          type="button"
           on:click={async () => { await ToggleFullscreen(); }}
-          class="m3-btn-outlined py-1.5 px-4 text-xs"
-          title="フルスクリーン切り替え (05prompt)"
+          aria-label="フルスクリーン表示を切り替え"
+          title="フルスクリーン表示を切り替え"
+          class="m3-btn-neutral"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
           </svg>
-          <span>全画面切替</span>
+          <span>全画面</span>
         </button>
 
         <div class="flex items-center gap-2.5 pl-3 border-l border-m3-outline-variant/60">
@@ -452,6 +512,22 @@
 
     <!-- メインスクロール領域 (GPU合成とスクロール最適化) -->
     <main class="flex-1 overflow-y-auto p-8 space-y-6 [will-change:scroll-position]">
+      {#if connectionError}
+        <div role="alert" class="px-5 py-3 rounded-2xl bg-m3-error-container text-m3-on-error-container text-xs flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <span class="font-bold">接続エラー:</span>
+            <span>{connectionError}（自動再接続を試行しています）</span>
+          </div>
+          <button
+            type="button"
+            on:click={() => loadData(true)}
+            aria-label="サーバーへ再接続して再読み込み"
+            class="m3-btn-outlined dads-target-xs"
+          >
+            再接続
+          </button>
+        </div>
+      {/if}
       {#if activeTab === 'dashboard'}
         <DashboardTab 
           {stats}
@@ -472,6 +548,7 @@
           {processedLogs}
           {availableFiscalYears}
           {selectedFiscalYear}
+          {currentFiscalYear}
           onSelectFiscalYear={handleSelectFiscalYear}
           onRenewalUser={handleOpenRenewalUser}
           onRegisterUnregistered={handleOpenRegisterUnregistered}
@@ -506,11 +583,19 @@
     onSave={handleSaveUser}
   />
 
-  <!-- 高度な操作モーダル -->
+  <!-- 管理メニューモーダル -->
   {#if isAdvancedOpen}
-    <AdvancedOpsModal 
+    <AdvancedOpsModal
+      {selectedFiscalYear}
+      {availableFiscalYears}
+      {currentFiscalYear}
       onClose={() => { isAdvancedOpen = false; }}
       onRefresh={() => loadData(true)}
+      onEditUser={(sampleUser) => {
+        const matched = (users || []).find((u) => u.cardId === sampleUser.cardId) || sampleUser;
+        isAdvancedOpen = false;
+        handleOpenEditUser(matched);
+      }}
     />
   {/if}
 

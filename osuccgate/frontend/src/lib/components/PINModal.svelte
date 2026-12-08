@@ -96,12 +96,12 @@
       />
     </div>
 
-    <!-- M3 Dialog Actions (Pill Buttons) -->
+    <!-- M3 × DADS Dialog Actions (Pill Buttons + 44px target) -->
     <div class="flex items-center justify-end gap-3">
       <button 
         type="button" 
         on:click={onCancel}
-        class="flex-1 bg-m3-surface-container-high hover:bg-m3-surface-container-highest text-m3-on-surface-variant font-bold py-3 px-5 rounded-full text-sm transition-colors duration-150"
+        class="m3-btn-neutral dads-target-lg flex-1"
       >
         キャンセル
       </button>
@@ -109,9 +109,11 @@
         type="button" 
         on:click={handleSubmit}
         disabled={isChecking}
-        class="flex-1 bg-m3-primary hover:bg-blue-700 text-m3-on-primary font-bold py-3 px-5 rounded-full text-sm transition-colors duration-150 shadow-m3-1 disabled:opacity-50"
+        aria-disabled={isChecking}
+        aria-label="PINコードで認証"
+        class="m3-btn-filled dads-target-lg flex-1"
       >
-        {isChecking ? '確認中...' : '認証する'}
+        {isChecking ? '確認中...' : '認証'}
       </button>
     </div>
   </div>

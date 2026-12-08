@@ -3,12 +3,15 @@
   import { sortList } from '../../utils/sorting.js';
   import { clampPage, getPageItems } from '../../utils/pagination.js';
   import { formatLogTime } from '../../utils/date.js';
+  import { normalizeSearchText } from '../../utils/format.js';
   import { SaveCSVContent } from '../../adminApi.js';
+  import FiscalYearSelect from './FiscalYearSelect.svelte';
 
   export let logs = [];
   export let processedLogs = null;
   export let availableFiscalYears = [2026];
   export let selectedFiscalYear = 2026;
+  export let currentFiscalYear = null;
   export let onSelectFiscalYear = () => {};
   export let onRenewalUser = () => {};
   export let onRegisterUnregistered = () => {};
@@ -104,9 +107,9 @@
     if (filterType !== 'all' && log.eventType !== filterType) return false;
     if (filterRole !== 'all' && log.roleName !== filterRole) return false;
     if (filterKeyword.trim()) {
-      const kw = filterKeyword.trim().toLowerCase();
-      const mName = (log.userName || '').toLowerCase().includes(kw);
-      const mId = (log.studentNo || log.cardId || '').toLowerCase().includes(kw);
+      const kw = normalizeSearchText(filterKeyword);
+      const mName = normalizeSearchText(log.userName).includes(kw);
+      const mId = normalizeSearchText(log.studentNo || log.cardId).includes(kw);
       if (!mName && !mId) return false;
     }
     return true;
@@ -185,29 +188,25 @@
       <p class="text-xs text-m3-on-surface-variant mt-0.5">クリエイトセンターへのすべての入退室ログを検索・一覧確認できます（列ヘッダーでソート・リサイズ可能）</p>
     </div>
     <div class="flex items-center gap-3">
-      <!-- 表示年度プルダウン (M3 Pill Select) -->
-      <div class="flex items-center gap-2 bg-m3-surface-container-lowest border border-m3-outline-variant rounded-full px-4 py-2 shadow-m3-1">
-        <label for="logs-fiscal-year-select" class="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">表示年度:</label>
-        <select 
-          id="logs-fiscal-year-select" 
-          value={selectedFiscalYear} 
-          on:change={(e) => onSelectFiscalYear(Number(e.target.value))}
-          class="text-xs font-bold text-m3-primary bg-transparent focus:outline-none cursor-pointer"
-        >
-          {#each availableFiscalYears as fy}
-            <option value={fy}>{fy}年度</option>
-          {/each}
-        </select>
-      </div>
+      <FiscalYearSelect
+        id="logs-fiscal-year-select"
+        {availableFiscalYears}
+        {selectedFiscalYear}
+        {currentFiscalYear}
+        onSelect={onSelectFiscalYear}
+      />
 
-      <button 
+      <button
+        type="button"
         on:click={exportLogsCSV}
-        class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-m3-tertiary text-m3-on-tertiary hover:brightness-105 rounded-full text-xs font-bold transition shadow-m3-1"
+        aria-label="絞り込み結果をCSV出力"
+        title="絞り込み結果をCSV出力"
+        class="m3-btn-outlined"
       >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
         </svg>
-        <span>CSV出力</span>
+        <span>出力</span>
       </button>
     </div>
   </div>
@@ -263,15 +262,18 @@
       </div>
 
       <div class="lg:col-span-2 flex items-center gap-2">
-        <button 
+        <button
+          type="button"
           on:click={() => setLogPage(1)}
-          class="flex-1 m3-btn-filled py-2 px-4"
+          class="flex-1 m3-btn-filled"
         >
           検索
         </button>
-        <button 
+        <button
+          type="button"
           on:click={clearLogFilters}
-          class="m3-btn-outlined py-2 px-3.5"
+          aria-label="検索条件をクリア"
+          class="m3-btn-neutral"
         >
           クリア
         </button>
@@ -397,7 +399,7 @@
               <tr class="hover:bg-m3-surface-container-high transition-colors duration-150">
                 <td class="px-5 py-3.5 font-mono text-m3-on-surface-variant">{log.formatted}</td>
                 <td class="px-5 py-3.5 font-mono text-m3-on-surface-variant font-semibold">{log.displayId || '-'}</td>
-                <td class="px-5 py-3.5 font-bold text-m3-on-surface">{log.userName || '未登録'}</td>
+                <td class="px-5 py-3.5 font-bold text-m3-on-surface name-display">{log.userName || '未登録'}</td>
                 <td class="px-4 py-3.5 text-center">
                   <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold {(log.result === '成功' || log.result === '登録済') ? 'bg-m3-tertiary-container text-m3-on-tertiary-container' : 'bg-m3-error-container text-m3-on-error-container'}">
                     {log.result}
@@ -429,11 +431,13 @@
                       </span>
                     {:else}
                       <button
+                        type="button"
                         on:click={() => onRenewalUser(log)}
-                        class="inline-flex items-center gap-1 px-3 py-1 bg-m3-warning hover:brightness-105 text-m3-on-warning rounded-full text-[11px] font-bold shadow-m3-1 transition"
+                        class="m3-btn-warning dads-target-xs"
+                        aria-label="前年度の登録情報を引き継いで今年度登録を更新"
                         title="前年度の登録情報を引き継いで今年度登録を更新"
                       >
-                        <span>🔄</span> 登録更新
+                        更新
                       </button>
                     {/if}
                   {:else if log.eventType === 'unregistered'}
@@ -443,11 +447,13 @@
                       </span>
                     {:else}
                       <button
+                        type="button"
                         on:click={() => onRegisterUnregistered(log)}
-                        class="inline-flex items-center gap-1 px-3 py-1 bg-m3-primary hover:brightness-105 text-m3-on-primary rounded-full text-[11px] font-bold shadow-m3-1 transition"
+                        class="m3-btn-filled dads-target-xs"
+                        aria-label="読み取られたカードIDで新規登録"
                         title="読み取られたカードIDで新規登録"
                       >
-                        <span>＋</span> 新規登録
+                        登録
                       </button>
                     {/if}
                   {:else}
@@ -470,11 +476,13 @@
         {#if totalLogPages > 1}
           <div class="min-w-0 max-w-full justify-self-center flex flex-wrap items-center justify-center gap-3">
             <nav aria-label="入退室履歴のページ" class="flex max-w-full flex-wrap items-center justify-center gap-1 text-xs">
-              <button 
+              <button
+                type="button"
                 disabled={logCurrentPage === 1}
+                aria-disabled={logCurrentPage === 1}
                 aria-label="前のページ"
                 on:click={() => setLogPage(logCurrentPage - 1)}
-                class="h-8 w-8 rounded-full border border-m3-outline-variant hover:bg-m3-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed font-bold"
+                class="h-8 w-8 rounded-full border border-m3-outline-variant hover:bg-m3-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed font-bold dads-focus"
               >‹</button>
 
               {#each logPageItems as item (item.key)}
@@ -482,24 +490,27 @@
                   <span aria-hidden="true" class="w-5 text-center text-m3-on-surface-variant">…</span>
                 {:else}
                   <button
+                    type="button"
                     aria-current={logCurrentPage === item.page ? 'page' : undefined}
                     on:click={() => setLogPage(item.page)}
-                    class="h-8 min-w-8 rounded-full px-2 font-bold transition-colors duration-150 {logCurrentPage === item.page ? 'bg-m3-primary text-m3-on-primary shadow-m3-1' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+                    class="h-8 min-w-8 rounded-full px-2 font-bold transition-colors duration-150 dads-focus {logCurrentPage === item.page ? 'bg-m3-primary text-m3-on-primary shadow-m3-1' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
                   >
                     {item.page}
                   </button>
                 {/if}
               {/each}
 
-              <button 
+              <button
+                type="button"
                 disabled={logCurrentPage === totalLogPages}
+                aria-disabled={logCurrentPage === totalLogPages}
                 aria-label="次のページ"
                 on:click={() => setLogPage(logCurrentPage + 1)}
-                class="h-8 w-8 rounded-full border border-m3-outline-variant hover:bg-m3-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed font-bold"
+                class="h-8 w-8 rounded-full border border-m3-outline-variant hover:bg-m3-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed font-bold dads-focus"
               >›</button>
             </nav>
             <form class="flex items-center justify-center gap-2 text-xs" on:submit|preventDefault={() => setLogPage(logPageInput)}>
-              <label for="log-page-input" class="text-m3-on-surface-variant">ページへ移動</label>
+              <label for="log-page-input" class="text-m3-on-surface-variant">ページ</label>
               <input
                 id="log-page-input"
                 type="number"
@@ -510,7 +521,7 @@
                 class="h-8 w-16 rounded-full border border-m3-outline-variant bg-m3-surface-container-lowest text-center text-xs focus:outline-none focus:border-m3-primary"
               />
               <span class="text-m3-on-surface-variant">/ {totalLogPages}</span>
-              <button type="submit" class="m3-btn-tonal py-1.5 px-3 text-xs">移動</button>
+              <button type="submit" class="m3-btn-tonal dads-target-xs">移動</button>
             </form>
           </div>
         {/if}

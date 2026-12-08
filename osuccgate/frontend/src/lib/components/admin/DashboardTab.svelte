@@ -1,4 +1,6 @@
 <script>
+  import FiscalYearSelect from './FiscalYearSelect.svelte';
+
   export let stats = {
     fiscalYear: 2026,
     currentInsideCount: 0,
@@ -139,25 +141,21 @@
     <div class="flex items-center gap-3">
       {#if currentFiscalYear && activeFiscalYear !== currentFiscalYear}
         <button
+          type="button"
           on:click={() => onSelectFiscalYear(currentFiscalYear)}
-          class="m3-btn-tonal py-1.5 px-3.5 text-xs"
+          aria-label={`${currentFiscalYear}年度へ戻る`}
+          class="m3-btn-text dads-target-xs"
         >
-          今年度（{currentFiscalYear}年度）に戻る
+          今年度へ
         </button>
       {/if}
-      <div class="flex items-center gap-2 bg-m3-surface-container-lowest border border-m3-outline-variant rounded-full px-4 py-1.5 text-xs">
-        <label for="dashboard-top-fy-select" class="font-bold text-m3-on-surface-variant">表示年度:</label>
-        <select
-          id="dashboard-top-fy-select"
-          value={selectedFiscalYear}
-          on:change={(e) => onSelectFiscalYear(Number(e.target.value))}
-          class="font-bold text-m3-primary bg-transparent focus:outline-none cursor-pointer"
-        >
-          {#each availableFiscalYears as fy}
-            <option value={fy}>{fy}年度</option>
-          {/each}
-        </select>
-      </div>
+      <FiscalYearSelect
+        id="dashboard-top-fy-select"
+        {availableFiscalYears}
+        {selectedFiscalYear}
+        {currentFiscalYear}
+        onSelect={onSelectFiscalYear}
+      />
     </div>
   </div>
 
@@ -249,10 +247,13 @@
           <div class="flex items-center gap-3.5">
             <h3 class="text-base font-bold text-m3-on-surface">入退室数</h3>
             <!-- M3 Segmented Buttons (週 / 月 / 年間) -->
-            <div class="inline-flex rounded-full border border-m3-outline/60 overflow-hidden text-xs font-bold divide-x divide-m3-outline/50 bg-m3-surface-container-lowest">
+            <div class="inline-flex rounded-full border border-m3-outline/60 overflow-hidden text-xs font-bold divide-x divide-m3-outline/50 bg-m3-surface-container-lowest" role="tablist" aria-label="グラフ集計期間">
               <button 
+                type="button"
+                role="tab"
+                aria-selected={chartPeriod === 'week'}
                 on:click={() => chartPeriod = 'week'}
-                class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {chartPeriod === 'week' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+                class="dads-focus inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {chartPeriod === 'week' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
               >
                 {#if chartPeriod === 'week'}
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -262,8 +263,11 @@
                 <span>週</span>
               </button>
               <button 
+                type="button"
+                role="tab"
+                aria-selected={chartPeriod === 'month'}
                 on:click={() => chartPeriod = 'month'}
-                class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {chartPeriod === 'month' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+                class="dads-focus inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {chartPeriod === 'month' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
               >
                 {#if chartPeriod === 'month'}
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -273,8 +277,11 @@
                 <span>月</span>
               </button>
               <button 
+                type="button"
+                role="tab"
+                aria-selected={chartPeriod === 'year'}
                 on:click={() => chartPeriod = 'year'}
-                class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {chartPeriod === 'year' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+                class="dads-focus inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {chartPeriod === 'year' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
               >
                 {#if chartPeriod === 'year'}
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -384,10 +391,12 @@
           ※表示期間: {chartPeriod === 'week' ? '週（直近7日間・日別実数）' : (chartPeriod === 'month' ? '月（直近4週間・週別実数）' : `${activeFiscalYear}年度（4月〜翌3月・月別実数）`)}
         </span>
         <button 
+          type="button"
           on:click={onNavigateToLogs}
-          class="text-m3-primary hover:underline font-bold"
+          aria-label="入退室履歴の詳細を開く"
+          class="m3-btn-text dads-target-xs"
         >
-          詳細ログを見る →
+          詳細
         </button>
       </div>
     </div>
@@ -397,8 +406,13 @@
       <div>
         <div class="flex items-center justify-between pb-3.5 border-b border-m3-outline-variant/40">
           <h3 class="text-base font-bold text-m3-on-surface">最近の入退室履歴</h3>
-          <button on:click={onNavigateToLogs} class="m3-btn-tonal py-1 px-3 text-xs">
-            <span>すべて見る</span>
+          <button
+            type="button"
+            on:click={onNavigateToLogs}
+            aria-label="すべての入退室履歴を見る"
+            class="m3-btn-text dads-target-xs"
+          >
+            <span>一覧</span>
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
             </svg>
@@ -421,7 +435,7 @@
                   <td class="py-3 text-m3-on-surface-variant font-mono">
                     {log.formatted.split(' ')[1] || log.formatted}
                   </td>
-                  <td class="py-3 text-m3-on-surface font-bold">{log.userName || '-'}</td>
+                  <td class="py-3 text-m3-on-surface font-bold name-display">{log.userName || '-'}</td>
                   <td class="py-3 text-center text-m3-on-surface-variant">{log.roleName || '-'}</td>
                   <td class="py-3 text-right whitespace-nowrap">
                     {#if log.eventType === 'unregistered_renewal'}
@@ -435,11 +449,13 @@
                             {log.typeLabel}
                           </span>
                           <button
+                            type="button"
                             on:click={() => onRenewalUser(log)}
-                            class="px-2.5 py-0.5 bg-m3-warning hover:brightness-105 text-m3-on-warning rounded-full text-[10px] font-bold transition shadow-m3-1"
+                            aria-label="前年度データを引き継いで今年度登録を更新"
                             title="前年度データを引き継いで今年度更新"
+                            class="m3-btn-warning dads-target-xs"
                           >
-                            🔄 更新
+                            更新
                           </button>
                         </div>
                       {/if}
@@ -454,11 +470,13 @@
                             {log.typeLabel}
                           </span>
                           <button
+                            type="button"
                             on:click={() => onRegisterUnregistered(log)}
-                            class="px-2.5 py-0.5 bg-m3-primary hover:brightness-105 text-m3-on-primary rounded-full text-[10px] font-bold transition shadow-m3-1"
+                            aria-label="カードIDで新規登録"
                             title="カードIDで新規登録"
+                            class="m3-btn-filled dads-target-xs"
                           >
-                            ＋ 登録
+                            登録
                           </button>
                         </div>
                       {/if}
@@ -476,16 +494,21 @@
       </div>
 
       <div class="pt-3.5 border-t border-m3-outline-variant/40 text-center">
-        <button on:click={onNavigateToLogs} class="text-xs text-m3-primary hover:underline font-bold">
-          すべての入退室履歴を確認する →
+        <button
+          type="button"
+          on:click={onNavigateToLogs}
+          aria-label="すべての入退室履歴を確認する"
+          class="m3-btn-outlined dads-target-xs"
+        >
+          履歴
         </button>
       </div>
     </div>
   </div>
 
   <!-- 月別・区分別入退室集計テーブル (M3 Data Table Style) -->
-  <div class="m3-card-elevated overflow-hidden">
-    <div class="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between border-b border-m3-outline-variant/40 gap-3">
+  <div class="m3-card-elevated">
+    <div class="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between border-b border-m3-outline-variant/40 gap-3 rounded-t-3xl">
       <div class="flex items-center gap-3">
         <h3 class="text-base font-bold text-m3-on-surface">月別・区分別入退室記録</h3>
         <span class="px-3 py-0.5 rounded-full text-xs bg-m3-secondary-container text-m3-on-secondary-container font-bold">
@@ -493,27 +516,22 @@
         </span>
       </div>
       <div class="flex flex-wrap items-center gap-3">
-        <!-- 表示年度プルダウン (M3 Pill Select) -->
-        <div class="flex items-center gap-2 bg-m3-surface-container-low border border-m3-outline-variant rounded-full px-3.5 py-1 text-xs">
-          <label for="dashboard-fy-select" class="font-semibold text-m3-on-surface-variant">表示年度:</label>
-          <select 
-            id="dashboard-fy-select"
-            value={selectedFiscalYear} 
-            on:change={(e) => onSelectFiscalYear(Number(e.target.value))}
-            class="font-bold text-m3-primary bg-transparent focus:outline-none cursor-pointer"
-          >
-            {#each availableFiscalYears as fy}
-              <option value={fy}>{fy}年度</option>
-            {/each}
-          </select>
-        </div>
+        <FiscalYearSelect
+          id="dashboard-fy-select"
+          {availableFiscalYears}
+          {selectedFiscalYear}
+          {currentFiscalYear}
+          size="sm"
+          align="left"
+          onSelect={onSelectFiscalYear}
+        />
         <span class="text-xs text-m3-on-surface-variant">
           ※区分内訳および当月までの合計は「入室回数（のべ利用人数）」、入退室総数は「入室＋退室」
         </span>
       </div>
     </div>
 
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto rounded-b-3xl">
       <table class="w-full text-xs text-left border-collapse">
         <thead class="bg-m3-surface-container-low text-m3-on-surface-variant font-bold border-b border-m3-outline-variant/60">
           <tr>

@@ -1,5 +1,6 @@
 <script>
   import { tick } from 'svelte';
+  import { normalizeIdentifierInput, normalizeNameInput } from '../../utils/format.js';
 
   export let isOpen = false;
   export let mode = 'create'; // 'create' | 'edit' | 'renewal'
@@ -27,37 +28,37 @@
 
   function initForm() {
     if (mode === 'edit' && initialUser) {
-      formStudentNo = initialUser.studentNo || '';
-      formName = initialUser.name || '';
-      formFurigana = initialUser.furigana || '';
+      formStudentNo = normalizeIdentifierInput(initialUser.studentNo || '');
+      formName = normalizeNameInput(initialUser.name || '');
+      formFurigana = normalizeNameInput(initialUser.furigana || '');
       formGender = initialUser.gender || '男';
       formRoleName = initialUser.roleName || '学生';
       formRoleCode = initialUser.roleCode ?? (initialUser.roleName === '教職員' ? 0 : initialUser.roleName === '学生スタッフ' ? 9 : 1);
-      formCardId = initialUser.cardId || '';
+      formCardId = normalizeIdentifierInput(initialUser.cardId || '');
       formContact = initialUser.contact || '';
       formPurpose = initialUser.purpose || '';
       formAdminNo = initialUser.adminNo || '';
     } else if (mode === 'renewal' && initialUser) {
       // 過去年度からの更新: 前年度の登録情報を引き継ぎ、管理番号は今年度の連番で自動採番するため空欄にする
-      formStudentNo = initialUser.studentNo || '';
-      formName = initialUser.name || '';
-      formFurigana = initialUser.furigana || '';
+      formStudentNo = normalizeIdentifierInput(initialUser.studentNo || '');
+      formName = normalizeNameInput(initialUser.name || '');
+      formFurigana = normalizeNameInput(initialUser.furigana || '');
       formGender = initialUser.gender || '男';
       formRoleName = initialUser.roleName || '学生';
       formRoleCode = initialUser.roleCode ?? (initialUser.roleName === '教職員' ? 0 : initialUser.roleName === '学生スタッフ' ? 9 : 1);
-      formCardId = initialUser.cardId || '';
+      formCardId = normalizeIdentifierInput(initialUser.cardId || '');
       formContact = initialUser.contact || '';
       formPurpose = initialUser.purpose || '';
       formAdminNo = ''; // 今年度の新規採番
     } else if (mode === 'create' && initialUser) {
       // 未登録カードからの新規登録: 渡されたカードID/学籍番号を自動セット
-      formStudentNo = initialUser.studentNo || initialUser.cardId || '';
-      formName = initialUser.name || '';
-      formFurigana = initialUser.furigana || '';
+      formStudentNo = normalizeIdentifierInput(initialUser.studentNo || initialUser.cardId || '');
+      formName = normalizeNameInput(initialUser.name || '');
+      formFurigana = normalizeNameInput(initialUser.furigana || '');
       formGender = initialUser.gender || '男';
       formRoleName = initialUser.roleName || '学生';
       formRoleCode = initialUser.roleCode ?? 1;
-      formCardId = initialUser.cardId || '';
+      formCardId = normalizeIdentifierInput(initialUser.cardId || '');
       formContact = initialUser.contact || '';
       formPurpose = initialUser.purpose || '';
       formAdminNo = '';
@@ -107,23 +108,84 @@
     else formRoleCode = 1;
   }
 
+  // 学籍番号・カードID入力時に小文字・全角英数字を半角大文字へ強制変換（IME変換中は待機）
+  function handleStudentNoInput(e) {
+    if (e.isComposing) return;
+    const target = e.currentTarget;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    const upper = normalizeIdentifierInput(target.value);
+    if (target.value !== upper) {
+      target.value = upper;
+      if (start !== null && end !== null) {
+        try {
+          target.setSelectionRange(start, end);
+        } catch (_) {}
+      }
+    }
+    formStudentNo = upper;
+  }
+
+  function handleStudentNoCommit() {
+    formStudentNo = normalizeIdentifierInput(formStudentNo);
+  }
+
+  function handleCardIdInput(e) {
+    if (e.isComposing) return;
+    const target = e.currentTarget;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    const upper = normalizeIdentifierInput(target.value);
+    if (target.value !== upper) {
+      target.value = upper;
+      if (start !== null && end !== null) {
+        try {
+          target.setSelectionRange(start, end);
+        } catch (_) {}
+      }
+    }
+    formCardId = upper;
+  }
+
+  function handleCardIdCommit() {
+    formCardId = normalizeIdentifierInput(formCardId);
+  }
+
+  // 氏名・フリガナの空白正規化（IME入力を邪魔しないよう blur / 送信時に全角スペース→半角スペース1つへ統一）
+  function handleNameBlur() {
+    formName = normalizeNameInput(formName);
+  }
+
+  function handleFuriganaBlur() {
+    formFurigana = normalizeNameInput(formFurigana);
+  }
+
   async function handleSubmit() {
-    if (!formStudentNo.trim()) {
+    const normalizedStudentNo = normalizeIdentifierInput(formStudentNo).trim();
+    const normalizedCardId = normalizeIdentifierInput(formCardId).trim();
+    const normalizedName = normalizeNameInput(formName);
+    const normalizedFurigana = normalizeNameInput(formFurigana);
+    formStudentNo = normalizedStudentNo;
+    formCardId = normalizedCardId;
+    formName = normalizedName;
+    formFurigana = normalizedFurigana;
+
+    if (!normalizedStudentNo) {
       formError = '学籍番号 / 職員番号は必須です';
       return;
     }
-    if (!formName.trim()) {
+    if (!normalizedName) {
       formError = '氏名は必須です';
       return;
     }
 
-    const finalCardId = formCardId.trim() || formStudentNo.trim();
+    const finalCardId = normalizedCardId || normalizedStudentNo;
     const userData = {
       cardId: finalCardId,
       fiscalYear: currentFiscalYear,
-      studentNo: formStudentNo.trim(),
-      name: formName.trim(),
-      furigana: formFurigana.trim(),
+      studentNo: normalizedStudentNo,
+      name: normalizedName,
+      furigana: normalizedFurigana,
       gender: formGender,
       roleName: formRoleName,
       roleCode: Number(formRoleCode),
@@ -173,7 +235,12 @@
             </p>
           </div>
         </div>
-        <button on:click={onClose} class="text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high p-2 rounded-full transition-colors duration-150">
+        <button
+          type="button"
+          on:click={onClose}
+          aria-label="閉じる"
+          class="dads-focus text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high p-2 rounded-full transition-colors duration-150"
+        >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
           </svg>
@@ -197,15 +264,19 @@
             id="form-student-no"
             type="text" 
             bind:this={studentNoInput}
-            bind:value={formStudentNo} 
+            value={formStudentNo}
+            on:input={handleStudentNoInput}
+            on:compositionend={handleStudentNoInput}
+            on:blur={handleStudentNoCommit}
             required 
+            autocapitalize="characters"
             placeholder="例: A0012345" 
             class="m3-input-outlined font-mono uppercase" 
           />
-          <p class="text-[11px] text-m3-on-surface-variant/80 mt-1 ml-1">※カードIDが空の場合はこの番号が照合に使われます</p>
+          <p class="text-[11px] text-m3-on-surface-variant/80 mt-1 ml-1">※アルファベットは入力時に自動で半角大文字へ変換して保存されます（カードID未入力時は照合に使用）</p>
         </div>
 
-        <!-- 2. 氏名 (必須) -->
+        <!-- 2. 氏名 (必須・単一フィールド＋DADSサポートテキスト＋IME確定後スペース正規化) -->
         <div>
           <label for="form-name" class="block text-xs font-bold text-m3-on-surface-variant mb-1.5 ml-1">
             氏名 <span class="text-m3-error">*</span>
@@ -214,11 +285,15 @@
             id="form-name"
             type="text" 
             bind:this={nameInput}
-            bind:value={formName} 
+            bind:value={formName}
+            on:blur={handleNameBlur}
             required 
-            placeholder="例: 山田 太郎" 
-            class="m3-input-outlined" 
+            placeholder="例: 山田 太郎 / NGUYEN VAN AN" 
+            class="m3-input-outlined name-display" 
           />
+          <p class="text-[11px] text-m3-on-surface-variant/80 mt-1 ml-1">
+            例：山田 太郎 / NGUYEN VAN AN（語の区切りはスペースを入力。全角・連続スペースは自動で半角スペース1つへ統一されます）
+          </p>
         </div>
 
         <!-- 3. フリガナ -->
@@ -227,9 +302,10 @@
           <input 
             id="form-furigana"
             type="text" 
-            bind:value={formFurigana} 
-            placeholder="例: ヤマダ タロウ" 
-            class="m3-input-outlined" 
+            bind:value={formFurigana}
+            on:blur={handleFuriganaBlur}
+            placeholder="例: ヤマダ タロウ / グエン バン アン" 
+            class="m3-input-outlined name-display" 
           />
         </div>
 
@@ -270,9 +346,13 @@
           <input 
             id="form-card-id"
             type="text" 
-            bind:value={formCardId} 
+            value={formCardId}
+            on:input={handleCardIdInput}
+            on:compositionend={handleCardIdInput}
+            on:blur={handleCardIdCommit}
+            autocapitalize="characters"
             placeholder="未入力の場合は学籍番号と同じ値が自動適用されます" 
-            class="m3-input-outlined font-mono" 
+            class="m3-input-outlined font-mono uppercase" 
           />
           <p class="text-[11px] text-m3-on-surface-variant/80 mt-1 ml-1">※PaSoRiのNFC IDm番号や個別カード番号を別途割り当てる場合に入力</p>
         </div>
@@ -301,21 +381,23 @@
           />
         </div>
 
-        <!-- M3 Dialog Actions (Pill Buttons) -->
+        <!-- M3 × DADS Dialog Actions (簡潔なアクションラベル) -->
         <div class="pt-4 border-t border-m3-outline-variant/40 flex items-center justify-end gap-3 sticky bottom-0 bg-m3-surface-container-lowest">
           <button 
             type="button" 
             on:click={onClose} 
-            class="m3-btn-outlined py-2.5 px-5"
+            class="m3-btn-neutral"
           >
             キャンセル
           </button>
           <button 
             type="submit" 
             disabled={isSaving}
-            class="m3-btn-filled py-2.5 px-6"
+            aria-disabled={isSaving}
+            aria-label={mode === 'create' ? '利用者を新規登録' : (mode === 'renewal' ? '今年度として利用者登録を更新' : '利用者情報を保存')}
+            class="m3-btn-filled px-6"
           >
-            {isSaving ? '保存中...' : (mode === 'create' ? '登録する' : (mode === 'renewal' ? '今年度として登録' : '保存する'))}
+            {isSaving ? '保存中...' : (mode === 'create' ? '登録' : (mode === 'renewal' ? '更新' : '保存'))}
           </button>
         </div>
       </form>

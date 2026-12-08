@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	_ "modernc.org/sqlite"
 )
@@ -44,6 +45,52 @@ func GetFiscalYear(t time.Time) int {
 // CurrentFiscalYear 現在の年度 (4月1日〜翌年3月31日) を取得
 func CurrentFiscalYear() int {
 	return GetFiscalYear(time.Now())
+}
+
+// NormalizeIdentifier 学籍番号・カードID等の識別子を正規化する（全角英数字を半角化し、アルファベットを必ず大文字へ変換）
+func NormalizeIdentifier(s string) string {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(trimmed))
+	for _, r := range trimmed {
+		switch {
+		case r >= '０' && r <= '９':
+			b.WriteRune(r - '０' + '0')
+		case r >= 'Ａ' && r <= 'Ｚ':
+			b.WriteRune(r - 'Ａ' + 'A')
+		case r >= 'ａ' && r <= 'ｚ':
+			b.WriteRune(r - 'ａ' + 'A')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return strings.ToUpper(b.String())
+}
+
+// NormalizeName 氏名・フリガナの空白を正規化する（全角スペースおよび連続空白を半角スペース1つへ統一し前後トリム）
+func NormalizeName(s string) string {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(trimmed))
+	prevSpace := false
+	for _, r := range trimmed {
+		if unicode.IsSpace(r) {
+			if !prevSpace {
+				b.WriteByte(' ')
+				prevSpace = true
+			}
+			continue
+		}
+		b.WriteRune(r)
+		prevSpace = false
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // AccessLog 入退室ログ
@@ -153,6 +200,32 @@ func InitDB(dbPath string) (*DBManager, error) {
 
 func (m *DBManager) Close() error {
 	return m.db.Close()
+}
+
+// CountDBRecords 指定SQLiteファイル内の登録者数＋打刻ログ数を読み取り専用で返す（未存在・読取不可時は0）
+func CountDBRecords(dbPath string) int {
+	fi, err := os.Stat(dbPath)
+	if err != nil || fi.IsDir() || fi.Size() == 0 {
+		return 0
+	}
+
+	dsn := "file:" + filepath.ToSlash(dbPath) + "?mode=ro&_pragma=busy_timeout(1000)"
+	conn, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return 0
+	}
+	defer conn.Close()
+
+	total := 0
+	var cnt int
+	if err := conn.QueryRow("SELECT COUNT(*) FROM registered_users").Scan(&cnt); err == nil {
+		total += cnt
+	}
+	cnt = 0
+	if err := conn.QueryRow("SELECT COUNT(*) FROM access_logs").Scan(&cnt); err == nil {
+		total += cnt
+	}
+	return total
 }
 
 func (m *DBManager) createTables() error {
@@ -303,6 +376,36 @@ func (m *DBManager) createTables() error {
 		WHERE user_name = '' OR user_name IS NULL
 	`)
 
+	// 3. 紙台帳照合履歴 & 登録番号前詰めスナップショット (Undo用) テーブル
+	auditSchema := `
+	CREATE TABLE IF NOT EXISTS ledger_audit_logs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		fiscal_year INTEGER NOT NULL,
+		checked_count INTEGER NOT NULL DEFAULT 0,
+		matched_count INTEGER NOT NULL DEFAULT 0,
+		mismatch_count INTEGER NOT NULL DEFAULT 0,
+		mode TEXT NOT NULL DEFAULT 'spot_check',
+		first_mismatch_no TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_ledger_audit_logs_fy ON ledger_audit_logs(fiscal_year, id DESC);
+
+	CREATE TABLE IF NOT EXISTS admin_no_renumber_snapshots (
+		batch_id TEXT NOT NULL,
+		fiscal_year INTEGER NOT NULL,
+		card_id TEXT NOT NULL,
+		old_admin_no TEXT NOT NULL,
+		new_admin_no TEXT NOT NULL,
+		created_at DATETIME NOT NULL,
+		PRIMARY KEY (batch_id, fiscal_year, card_id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_admin_no_snapshots_fy ON admin_no_renumber_snapshots(fiscal_year, batch_id);
+	`
+	if _, err := m.db.Exec(auditSchema); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -316,8 +419,9 @@ func (m *DBManager) GetUser(identifier string, fiscalYears ...int) (*RegisteredU
 		fy = fiscalYears[0]
 	}
 
-	query := `SELECT card_id, fiscal_year, name, furigana, gender, role_name, role_code, student_no, admin_no, purpose, contact, created_at, updated_at FROM registered_users WHERE fiscal_year = ? AND (card_id = ? OR (student_no != '' AND student_no = ?)) LIMIT 1`
-	row := m.db.QueryRow(query, fy, identifier, identifier)
+	normID := NormalizeIdentifier(identifier)
+	query := `SELECT card_id, fiscal_year, name, furigana, gender, role_name, role_code, student_no, admin_no, purpose, contact, created_at, updated_at FROM registered_users WHERE fiscal_year = ? AND (UPPER(card_id) = ? OR (student_no != '' AND UPPER(student_no) = ?)) LIMIT 1`
+	row := m.db.QueryRow(query, fy, normID, normID)
 
 	var u RegisteredUser
 	var createdAtStr, updatedAtStr string
@@ -344,14 +448,15 @@ func (m *DBManager) FindUserInAnyFiscalYear(identifier string) (*RegisteredUser,
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
+	normID := NormalizeIdentifier(identifier)
 	query := `
 	SELECT card_id, fiscal_year, name, furigana, gender, role_name, role_code, student_no, admin_no, purpose, contact, created_at, updated_at 
 	FROM registered_users 
-	WHERE card_id = ? OR (student_no != '' AND student_no = ?)
+	WHERE UPPER(card_id) = ? OR (student_no != '' AND UPPER(student_no) = ?)
 	ORDER BY fiscal_year DESC, updated_at DESC
 	LIMIT 1
 	`
-	row := m.db.QueryRow(query, identifier, identifier)
+	row := m.db.QueryRow(query, normID, normID)
 
 	var u RegisteredUser
 	var createdAtStr, updatedAtStr string
@@ -490,6 +595,10 @@ func (m *DBManager) UpsertUser(u *RegisteredUser) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	u.StudentNo = NormalizeIdentifier(u.StudentNo)
+	u.CardID = NormalizeIdentifier(u.CardID)
+	u.Name = NormalizeName(u.Name)
+	u.Furigana = NormalizeName(u.Furigana)
 	if u.CardID == "" {
 		u.CardID = u.StudentNo
 	}
@@ -498,12 +607,16 @@ func (m *DBManager) UpsertUser(u *RegisteredUser) error {
 		u.FiscalYear = CurrentFiscalYear()
 	}
 
-	// 管理番号が未指定の場合は、今年度の最大値+1を自動採番
+	// 管理番号が未指定の場合: 既存レコードなら現在の管理番号を維持し、新規登録なら通常帯の最大値+1を自動採番
 	if strings.TrimSpace(u.AdminNo) == "" {
-		var maxNo int
-		row := m.db.QueryRow("SELECT COALESCE(MAX(CAST(admin_no AS INTEGER)), 0) FROM registered_users WHERE fiscal_year = ?", u.FiscalYear)
-		_ = row.Scan(&maxNo)
-		u.AdminNo = strconv.Itoa(maxNo + 1)
+		var existingAdminNo string
+		if err := m.db.QueryRow("SELECT admin_no FROM registered_users WHERE card_id = ? AND fiscal_year = ?", u.CardID, u.FiscalYear).Scan(&existingAdminNo); err == nil && strings.TrimSpace(existingAdminNo) != "" {
+			u.AdminNo = strings.TrimSpace(existingAdminNo)
+		} else {
+			u.AdminNo = strconv.Itoa(m.nextAutoAdminNoLocked(u.FiscalYear))
+		}
+	} else {
+		u.AdminNo = strings.TrimSpace(u.AdminNo)
 	}
 
 	now := time.Now()
@@ -536,7 +649,7 @@ func (m *DBManager) UpsertUser(u *RegisteredUser) error {
 		role_code = ?,
 		student_no = ?,
 		purpose = CASE WHEN purpose = '' THEN ? ELSE purpose END
-	WHERE card_id = ? OR (student_no != '' AND student_no = ?)
+	WHERE UPPER(card_id) = ? OR (student_no != '' AND UPPER(student_no) = ?)
 	`
 	_, _ = m.db.Exec(updateLogsQuery, u.Name, u.RoleName, u.RoleCode, u.StudentNo, u.Purpose, u.CardID, u.StudentNo)
 
@@ -582,9 +695,12 @@ func (m *DBManager) ImportUsers(users []RegisteredUser, fiscalYears ...int) (int
 	now := time.Now()
 	count := 0
 	for _, u := range users {
-		cardID := u.CardID
+		studentNo := NormalizeIdentifier(u.StudentNo)
+		cardID := NormalizeIdentifier(u.CardID)
+		name := NormalizeName(u.Name)
+		furigana := NormalizeName(u.Furigana)
 		if cardID == "" {
-			cardID = u.StudentNo
+			cardID = studentNo
 		}
 		if cardID == "" {
 			continue
@@ -601,7 +717,7 @@ func (m *DBManager) ImportUsers(users []RegisteredUser, fiscalYears ...int) (int
 		if updatedAt.IsZero() {
 			updatedAt = now
 		}
-		_, err := stmt.Exec(cardID, fy, u.Name, u.Furigana, u.Gender, u.RoleName, u.RoleCode, u.StudentNo, u.AdminNo, u.Purpose, u.Contact, createdAt.Format(time.RFC3339), updatedAt.Format(time.RFC3339))
+		_, err := stmt.Exec(cardID, fy, name, furigana, u.Gender, u.RoleName, u.RoleCode, studentNo, u.AdminNo, u.Purpose, u.Contact, createdAt.Format(time.RFC3339), updatedAt.Format(time.RFC3339))
 		if err != nil {
 			return count, err
 		}
@@ -621,17 +737,19 @@ func (m *DBManager) ImportUsers(users []RegisteredUser, fiscalYears ...int) (int
 		role_code = ?,
 		student_no = ?,
 		purpose = CASE WHEN purpose = '' THEN ? ELSE purpose END
-	WHERE (card_id = ? OR (student_no != '' AND student_no = ?))
+	WHERE (UPPER(card_id) = ? OR (student_no != '' AND UPPER(student_no) = ?))
 	  AND (user_name = '' OR user_name = '未登録' OR role_name = '' OR role_name = '未登録')
 	`)
 	if err == nil {
 		defer updateStmt.Close()
 		for _, u := range users {
-			cardID := u.CardID
+			studentNo := NormalizeIdentifier(u.StudentNo)
+			cardID := NormalizeIdentifier(u.CardID)
+			name := NormalizeName(u.Name)
 			if cardID == "" {
-				cardID = u.StudentNo
+				cardID = studentNo
 			}
-			_, _ = updateStmt.Exec(u.Name, u.RoleName, u.RoleCode, u.StudentNo, u.Purpose, cardID, u.StudentNo)
+			_, _ = updateStmt.Exec(name, u.RoleName, u.RoleCode, studentNo, u.Purpose, cardID, studentNo)
 		}
 	}
 
@@ -694,7 +812,8 @@ func (m *DBManager) DeleteUser(cardID string, fiscalYears ...int) error {
 		fy = fiscalYears[0]
 	}
 
-	_, err := m.db.Exec("DELETE FROM registered_users WHERE (card_id = ? OR student_no = ?) AND fiscal_year = ?", cardID, cardID, fy)
+	normID := NormalizeIdentifier(cardID)
+	_, err := m.db.Exec("DELETE FROM registered_users WHERE (UPPER(card_id) = ? OR UPPER(student_no) = ?) AND fiscal_year = ?", normID, normID, fy)
 	return err
 }
 
@@ -853,6 +972,7 @@ func (m *DBManager) ForceExitAllInsideUsers(exitTime time.Time) (int, error) {
 		var cardID, tsStr, userName, roleName, studentNo, purpose string
 		var roleCode int
 		if err := rows.Scan(&cardID, &tsStr, &userName, &roleName, &roleCode, &studentNo, &purpose); err != nil {
+			rows.Close()
 			return 0, err
 		}
 		t, _ := time.Parse(time.RFC3339, tsStr)
@@ -869,6 +989,12 @@ func (m *DBManager) ForceExitAllInsideUsers(exitTime time.Time) (int, error) {
 			purpose:   purpose,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	// SetMaxOpenConns(1) 下で Begin() と競合しないよう、トランザクション開始前に必ずクローズする
+	rows.Close()
 
 	if len(targets) == 0 {
 		return 0, nil

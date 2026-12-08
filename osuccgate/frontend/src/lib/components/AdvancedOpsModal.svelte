@@ -1,5 +1,7 @@
 <script>
   import { onMount } from 'svelte';
+  import { normalizeIdentifierInput } from '../utils/format.js';
+  import LedgerAuditPanel from './admin/LedgerAuditPanel.svelte';
   import { 
     DeleteUser, 
     ClearAllLogs, 
@@ -12,11 +14,16 @@
     ApplyUpdate
   } from '../adminApi.js';
 
+  export let selectedFiscalYear = new Date().getFullYear();
+  export let availableFiscalYears = [new Date().getFullYear()];
+  export let currentFiscalYear = new Date().getFullYear();
   export let onClose = () => {};
   export let onRefresh = () => {};
+  export let onEditUser = () => {};
 
   let isConfirmed = false; // 「継続」を押したか
-  let exportYear = new Date().getFullYear();
+  let activeSection = 'audit'; // 'audit' | 'system'
+  let exportYear = selectedFiscalYear || new Date().getFullYear();
   let deleteCardId = '';
   let statusMessage = '';
   let isError = false;
@@ -143,8 +150,26 @@
     }
   }
 
+  function handleDeleteCardIdInput(e) {
+    if (e.isComposing) return;
+    const target = e.currentTarget;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    const upper = normalizeIdentifierInput(target.value);
+    if (target.value !== upper) {
+      target.value = upper;
+      if (start !== null && end !== null) {
+        try {
+          target.setSelectionRange(start, end);
+        } catch (_) {}
+      }
+    }
+    deleteCardId = upper;
+  }
+
   async function handleDeleteUser() {
-    const id = deleteCardId.trim();
+    const id = normalizeIdentifierInput(deleteCardId).trim();
+    deleteCardId = id;
     if (!id) {
       isError = true;
       statusMessage = '削除するカードIDまたは学籍番号を入力してください';
@@ -189,7 +214,7 @@
 >
   <!-- M3 Dialog Container (rounded-[28px]) -->
   <div 
-    class="bg-m3-surface-container-lowest border border-m3-outline-variant rounded-[28px] p-7 max-w-xl w-full shadow-m3-3"
+    class="bg-m3-surface-container-lowest border border-m3-outline-variant rounded-[28px] p-7 w-full shadow-m3-3 {isConfirmed ? 'max-w-3xl' : 'max-w-xl'}"
     on:click|stopPropagation
   >
     <!-- ヘッダー -->
@@ -199,11 +224,16 @@
           ⚠️
         </div>
         <div>
-          <h3 class="text-lg font-bold text-m3-on-surface">高度な操作</h3>
-          <p class="text-xs text-m3-on-surface-variant font-medium">システム設定・CSV移行・ログ管理・破壊的操作</p>
+          <h3 class="text-lg font-bold text-m3-on-surface">管理メニュー</h3>
+          <p class="text-xs text-m3-on-surface-variant font-medium">台帳照合・番号整理・システム設定・CSV移行・ログ管理</p>
         </div>
       </div>
-      <button on:click={onClose} class="text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high p-2 rounded-full transition-colors duration-150">
+      <button
+        type="button"
+        on:click={onClose}
+        aria-label="閉じる"
+        class="dads-focus text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high p-2 rounded-full transition-colors duration-150"
+      >
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
         </svg>
@@ -217,7 +247,7 @@
           【重要】システムの管理者及びリーダーに了承を得て操作を行ってください。
         </p>
         <p class="text-m3-on-error-container/80 text-xs leading-relaxed">
-          このメニューでは登録データの削除、ログの完全消去、手動一斉強制退室、および年度別アーカイブの書き出しを実行できます。誤った操作によるデータ消失にご注意ください。
+          このメニューでは紙台帳との照合・登録番号の部分前詰め（Undo対応）、登録データの削除、ログの完全消去、手動一斉強制退室、および年度別アーカイブの書き出しを実行できます。誤った操作によるデータ消失にご注意ください。
         </p>
       </div>
 
@@ -225,22 +255,57 @@
         <button 
           type="button" 
           on:click={onClose}
-          class="m3-btn-outlined py-3 px-6 text-sm"
+          aria-label="操作を中止して戻る"
+          class="m3-btn-neutral dads-target-lg"
         >
-          中止（戻る）
+          中止
         </button>
         <button 
           type="button" 
           on:click={handleConfirm}
-          class="inline-flex items-center justify-center rounded-full bg-m3-error hover:brightness-105 text-m3-on-error font-bold py-3 px-6 text-sm transition shadow-m3-1"
+          aria-label="警告を了承して継続"
+          class="m3-btn-danger dads-target-lg"
         >
-          了承して継続
+          継続
         </button>
       </div>
 
     {:else}
+      <!-- 管理メニュー内セクション切替タブ (M3 Segmented Tabs) -->
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <div role="tablist" aria-label="管理メニュー切替" class="inline-flex flex-nowrap rounded-full border border-m3-outline/60 overflow-hidden text-xs font-bold divide-x divide-m3-outline/50 bg-m3-surface-container-lowest">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === 'audit'}
+            on:click={() => activeSection = 'audit'}
+            class="px-4 py-2 whitespace-nowrap transition-colors duration-150 dads-focus {activeSection === 'audit' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+          >
+            台帳照合・番号整理
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === 'system'}
+            on:click={() => activeSection = 'system'}
+            class="px-4 py-2 whitespace-nowrap transition-colors duration-150 dads-focus {activeSection === 'system' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+          >
+            システム・データ操作
+          </button>
+        </div>
+      </div>
+
       <!-- 操作パネル -->
-      <div class="space-y-4 mb-5 text-left max-h-[68vh] overflow-y-auto pr-1">
+      <div class="space-y-4 mb-5 text-left max-h-[64vh] overflow-y-auto pr-1">
+        {#if activeSection === 'audit'}
+          <LedgerAuditPanel
+            fiscalYear={selectedFiscalYear}
+            {availableFiscalYears}
+            {currentFiscalYear}
+            {onRefresh}
+            {onEditUser}
+          />
+        {:else}
         {#if statusMessage}
           <div class={`p-3.5 rounded-2xl text-xs font-mono whitespace-pre-line font-semibold ${isError ? 'bg-m3-error-container text-m3-on-error-container' : 'bg-m3-tertiary-container text-m3-on-tertiary-container'}`}>
             {statusMessage}
@@ -272,12 +337,14 @@
               type="button"
               on:click={handleCheckUpdate}
               disabled={isCheckingUpdate || isApplyingUpdate}
-              class="m3-btn-tonal py-2 px-4 text-xs"
+              aria-disabled={isCheckingUpdate || isApplyingUpdate}
+              aria-label="最新バージョンの有無を確認"
+              class="m3-btn-outlined"
             >
               <svg class={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
-              <span>{isCheckingUpdate ? '確認中...' : '更新を確認'}</span>
+              <span>{isCheckingUpdate ? '確認中...' : '確認'}</span>
             </button>
 
             {#if updateInfo && updateInfo.hasUpdate}
@@ -285,11 +352,16 @@
                 type="button"
                 on:click={handleApplyUpdate}
                 disabled={isApplyingUpdate}
-                class="inline-flex items-center gap-1.5 bg-m3-tertiary hover:brightness-105 disabled:opacity-50 text-m3-on-tertiary text-xs font-bold py-2 px-5 rounded-full transition shadow-m3-1"
+                aria-disabled={isApplyingUpdate}
+                aria-label={`バージョン ${updateInfo.version} へ更新して再起動`}
+                class="m3-btn-filled"
               >
-                <span>🚀</span>
-                <span>{isApplyingUpdate ? '更新中 (再起動待機)...' : `今すぐ更新して再起動 (${updateInfo.version})`}</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>{isApplyingUpdate ? '更新中...' : '更新'}</span>
               </button>
+              <span class="text-xs font-mono font-bold text-m3-primary">対象: {updateInfo.version}</span>
             {/if}
           </div>
         </div>
@@ -315,10 +387,12 @@
                 </p>
               </div>
               <button 
+                type="button"
                 on:click={handleImportUsers}
-                class="w-full m3-btn-filled py-2 px-3 text-xs"
+                aria-label="利用者登録マスターCSVをインポート"
+                class="w-full m3-btn-filled"
               >
-                利用者CSVをインポート
+                インポート
               </button>
             </div>
 
@@ -333,10 +407,12 @@
                 </p>
               </div>
               <button 
+                type="button"
                 on:click={handleImportLogs}
-                class="w-full m3-btn-tonal py-2 px-3 text-xs"
+                aria-label="入退室ログCSVをインポート"
+                class="w-full m3-btn-outlined"
               >
-                ログCSVをインポート
+                インポート
               </button>
             </div>
           </div>
@@ -350,19 +426,22 @@
           <p class="text-xs text-m3-on-surface-variant mb-3">
             指定した年度（4月1日〜翌年3月31日）のログをCSV形式でダウンロード・保存します。
           </p>
-          <div class="flex gap-2.5">
+          <div class="flex gap-2.5 items-center">
             <input 
               type="number" 
               bind:value={exportYear} 
               min="2000" 
               max="2100" 
+              aria-label="出力対象年度"
               class="m3-input-outlined w-32 font-mono py-2"
             />
             <button 
+              type="button"
               on:click={handleExportCSV}
-              class="inline-flex items-center justify-center bg-m3-tertiary hover:brightness-105 text-m3-on-tertiary text-xs font-bold px-5 py-2 rounded-full transition shadow-m3-1"
+              aria-label="指定年度の入退室ログをCSV出力"
+              class="m3-btn-filled"
             >
-              CSVエクスポート保存
+              出力
             </button>
           </div>
         </div>
@@ -376,10 +455,12 @@
             現在在室中のすべての利用者を即座に強制退室させます（毎日23:00に自動実行される処理の手動トリガーです）。
           </p>
           <button 
+            type="button"
             on:click={handleForceExitAll}
-            class="w-full bg-m3-warning hover:brightness-105 text-m3-on-warning text-xs font-bold py-2.5 px-4 rounded-full transition shadow-m3-1"
+            aria-label="在室中メンバーを一括強制退室"
+            class="w-full m3-btn-warning"
           >
-            在室中メンバーを一括強制退室
+            実行
           </button>
         </div>
 
@@ -389,20 +470,25 @@
             <span>🗑️</span> 登録利用者の削除
           </div>
           <p class="text-xs text-m3-on-surface-variant mb-3">
-            削除対象の識別カードID（磁気またはNFC IDm）を指定して削除します。
+            削除対象の識別カードID（磁気またはNFC IDm）または学籍番号を指定して削除します。
           </p>
-          <div class="flex gap-2.5">
+          <div class="flex gap-2.5 items-center">
             <input 
               type="text" 
-              bind:value={deleteCardId} 
+              value={deleteCardId}
+              on:input={handleDeleteCardIdInput}
+              on:compositionend={handleDeleteCardIdInput}
+              autocapitalize="characters"
               placeholder="カードIDまたは学籍番号を入力" 
-              class="m3-input-outlined flex-1 font-mono py-2"
+              class="m3-input-outlined flex-1 font-mono uppercase py-2"
             />
             <button 
+              type="button"
               on:click={handleDeleteUser}
-              class="bg-m3-error hover:brightness-105 text-m3-on-error text-xs font-bold px-5 py-2 rounded-full transition shadow-m3-1 whitespace-nowrap"
+              aria-label="指定した利用者を削除"
+              class="m3-btn-danger"
             >
-              削除実行
+              削除
             </button>
           </div>
         </div>
@@ -416,18 +502,22 @@
             蓄積されたすべての入退室ログを削除します（利用者マスターデータは残ります）。
           </p>
           <button 
+            type="button"
             on:click={handleClearAllLogs}
-            class="w-full bg-m3-error-container hover:brightness-95 border border-m3-error/40 text-m3-on-error-container text-xs font-bold py-2.5 px-4 rounded-full transition"
+            aria-label="全入退室ログ履歴を消去"
+            class="w-full m3-btn-danger-outlined"
           >
-            全ログ履歴を消去する
+            消去
           </button>
         </div>
+        {/if}
       </div>
 
       <div class="flex justify-end pt-3 border-t border-m3-outline-variant/40">
         <button 
+          type="button"
           on:click={onClose}
-          class="m3-btn-outlined py-2 px-6 text-xs"
+          class="m3-btn-neutral"
         >
           閉じる
         </button>

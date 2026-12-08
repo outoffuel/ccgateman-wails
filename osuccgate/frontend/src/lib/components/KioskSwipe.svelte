@@ -117,17 +117,19 @@
   class="h-screen w-full p-6 bg-m3-surface-container-low flex flex-col justify-center items-center relative cursor-pointer select-none overflow-y-auto"
   on:click={focusInput}
 >
-  <!-- 右上の管理者画面切替ボタン (M3 Tonal Pill Button) -->
+  <!-- 右上の管理者画面切替ボタン (M3 × DADS: 簡潔ラベル + aria-label) -->
   <button 
-    class="absolute top-6 right-6 z-10 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-m3-surface-container-highest hover:bg-m3-secondary-container text-m3-on-surface-variant hover:text-m3-on-secondary-container border border-m3-outline-variant text-sm font-bold shadow-m3-1 transition-colors duration-150" 
+    type="button"
+    class="absolute top-6 right-6 z-10 m3-btn-neutral dads-target-lg" 
     on:click|stopPropagation={onOpenAdmin}
+    aria-label="管理者画面を開く"
     title="管理者画面を開く"
   >
     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
     </svg>
-    <span>管理者モード</span>
+    <span>管理</span>
   </button>
 
   <!-- 非表示の磁気カードHID受信用input (常にフォーカス) -->
@@ -197,7 +199,7 @@
             {currentResult.roleName || '利用者'}
           </span>
 
-          <div class="text-4xl sm:text-5xl font-extrabold text-m3-on-surface my-2">
+          <div class="text-4xl sm:text-5xl font-extrabold text-m3-on-surface my-2 name-display">
             {currentResult.userName} <span class="text-2xl sm:text-3xl font-bold text-m3-on-surface-variant">様</span>
           </div>
           

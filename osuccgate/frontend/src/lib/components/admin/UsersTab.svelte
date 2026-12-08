@@ -2,6 +2,8 @@
   import { onDestroy } from 'svelte';
   import { sortList } from '../../utils/sorting.js';
   import { clampPage, getPageItems } from '../../utils/pagination.js';
+  import { normalizeSearchText } from '../../utils/format.js';
+  import FiscalYearSelect from './FiscalYearSelect.svelte';
 
   export let users = [];
   export let availableFiscalYears = [2026];
@@ -96,10 +98,10 @@
   $: filteredUsers = sortedUsers.filter(u => {
     if (userRoleFilter !== 'all' && u.roleName !== userRoleFilter) return false;
     if (userSearch.trim()) {
-      const s = userSearch.trim().toLowerCase();
-      const mName = (u.name || '').toLowerCase().includes(s);
-      const mId = (u.studentNo || u.cardId || '').toLowerCase().includes(s);
-      const mFuri = (u.furigana || '').toLowerCase().includes(s);
+      const s = normalizeSearchText(userSearch);
+      const mName = normalizeSearchText(u.name).includes(s);
+      const mId = normalizeSearchText(u.studentNo || u.cardId).includes(s);
+      const mFuri = normalizeSearchText(u.furigana).includes(s);
       if (!mName && !mId && !mFuri) return false;
     }
     return true;
@@ -129,30 +131,25 @@
       <p class="text-xs text-m3-on-surface-variant mt-0.5">クリエイトセンターへの入室を許可する利用者を登録・管理します（列幅調整・ソート対応）</p>
     </div>
     <div class="flex items-center gap-3">
-      <!-- 表示年度プルダウン (M3 Pill Select) -->
-      <div class="flex items-center gap-2 bg-m3-surface-container-lowest border border-m3-outline-variant rounded-full px-4 py-2 shadow-m3-1">
-        <label for="users-fiscal-year-select" class="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">表示年度:</label>
-        <select 
-          id="users-fiscal-year-select" 
-          value={selectedFiscalYear} 
-          on:change={(e) => onSelectFiscalYear(Number(e.target.value))}
-          class="text-xs font-bold text-m3-primary bg-transparent focus:outline-none cursor-pointer"
-        >
-          {#each availableFiscalYears as fy}
-            <option value={fy}>{fy}年度</option>
-          {/each}
-        </select>
-      </div>
+      <FiscalYearSelect
+        id="users-fiscal-year-select"
+        {availableFiscalYears}
+        {selectedFiscalYear}
+        {currentFiscalYear}
+        onSelect={onSelectFiscalYear}
+      />
 
-      <!-- M3 Filled Pill Button: ＋ 新規登録 -->
-      <button 
+      <!-- M3 Filled Pill Button -->
+      <button
+        type="button"
         on:click={onCreateUser}
-        class="m3-btn-filled py-2.5 px-5"
+        aria-label="利用者を新規登録"
+        class="m3-btn-filled"
       >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
         </svg>
-        <span>新規登録</span>
+        <span>登録</span>
       </button>
     </div>
   </div>
@@ -163,11 +160,13 @@
         <span class="font-bold">⚠️ アーカイブ表示中：</span>
         <span>現在は過去の「{selectedFiscalYear}年度」の登録者マスターを表示しています。</span>
       </div>
-      <button 
+      <button
+        type="button"
         on:click={() => onSelectFiscalYear(currentFiscalYear)}
-        class="text-xs font-bold underline hover:opacity-80"
+        aria-label={`${currentFiscalYear}年度へ戻る`}
+        class="m3-btn-text dads-target-xs"
       >
-        今年度（{currentFiscalYear}年度）に戻る →
+        今年度へ
       </button>
     </div>
   {/if}
@@ -190,42 +189,54 @@
     </div>
 
     <!-- M3 Segmented Filter Buttons -->
-    <div class="flex flex-wrap items-center gap-2.5">
-      <span class="text-xs font-bold text-m3-on-surface-variant">区分絞り込み:</span>
-      <div class="inline-flex rounded-full border border-m3-outline/60 overflow-hidden text-xs font-bold divide-x divide-m3-outline/50 bg-m3-surface-container-lowest">
-        <button 
-          on:click={() => userRoleFilter = 'all'} 
-          class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {userRoleFilter === 'all' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+      <span class="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap shrink-0">区分絞り込み:</span>
+      <div role="tablist" aria-label="区分絞り込み" class="inline-flex flex-nowrap shrink-0 rounded-full border border-m3-outline/60 overflow-hidden text-xs font-bold divide-x divide-m3-outline/50 bg-m3-surface-container-lowest">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={userRoleFilter === 'all'}
+          on:click={() => userRoleFilter = 'all'}
+          class="inline-flex items-center gap-1 px-4 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {userRoleFilter === 'all' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
         >
           {#if userRoleFilter === 'all'}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
           {/if}
           <span>すべて</span>
         </button>
-        <button 
-          on:click={() => userRoleFilter = '学生'} 
-          class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {userRoleFilter === '学生' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+        <button
+          type="button"
+          role="tab"
+          aria-selected={userRoleFilter === '学生'}
+          on:click={() => userRoleFilter = '学生'}
+          class="inline-flex items-center gap-1 px-4 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {userRoleFilter === '学生' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
         >
           {#if userRoleFilter === '学生'}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
           {/if}
           <span>学生</span>
         </button>
-        <button 
-          on:click={() => userRoleFilter = '教職員'} 
-          class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {userRoleFilter === '教職員' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+        <button
+          type="button"
+          role="tab"
+          aria-selected={userRoleFilter === '教職員'}
+          on:click={() => userRoleFilter = '教職員'}
+          class="inline-flex items-center gap-1 px-4 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {userRoleFilter === '教職員' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
         >
           {#if userRoleFilter === '教職員'}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
           {/if}
           <span>教職員</span>
         </button>
-        <button 
-          on:click={() => userRoleFilter = '学生スタッフ'} 
-          class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 {userRoleFilter === '学生スタッフ' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+        <button
+          type="button"
+          role="tab"
+          aria-selected={userRoleFilter === '学生スタッフ'}
+          on:click={() => userRoleFilter = '学生スタッフ'}
+          class="inline-flex items-center gap-1 px-4 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {userRoleFilter === '学生スタッフ' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
         >
           {#if userRoleFilter === '学生スタッフ'}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
           {/if}
           <span>スタッフ</span>
         </button>
@@ -261,15 +272,18 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-3">
-        <!-- 個人情報一括表示 / 非表示トグルボタン (M3 Assist Chip) -->
-        <button 
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-semibold text-m3-on-surface-variant">連絡先:</span>
+        <!-- 個人情報一括表示 / 非表示トグルボタン -->
+        <button
           type="button"
           on:click={toggleShowAllContacts}
-          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-full border transition {showAllContacts ? 'bg-m3-warning-container text-m3-on-warning-container border-m3-warning/30' : 'bg-m3-surface-container-highest text-m3-on-surface-variant border-m3-outline-variant/60 hover:bg-m3-secondary-container/50'}"
+          aria-pressed={showAllContacts}
+          aria-label={showAllContacts ? '連絡先を一括マスクする' : '連絡先を一括表示する'}
+          class="{showAllContacts ? 'm3-btn-tonal' : 'm3-btn-neutral'} dads-target-xs"
           title="電話番号やメールアドレスなどの個人情報のマスクを一括切り替え"
         >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             {#if showAllContacts}
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
             {:else}
@@ -277,7 +291,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
             {/if}
           </svg>
-          <span>{showAllContacts ? '連絡先を一括マスク' : '連絡先を一括表示'}</span>
+          <span>{showAllContacts ? '非表示' : '表示'}</span>
         </button>
       </div>
     </div>
@@ -366,8 +380,8 @@
               <tr class="hover:bg-m3-surface-container-high transition-colors duration-150">
                 <td class="px-5 py-3.5 font-mono text-m3-on-surface-variant">{user.adminNo || '-'}</td>
                 <td class="px-5 py-3.5 font-mono text-m3-on-surface font-semibold">{user.studentNo}</td>
-                <td class="px-5 py-3.5 font-bold text-m3-on-surface">{user.name}</td>
-                <td class="px-5 py-3.5 text-m3-on-surface-variant text-[11px]">{user.furigana || '-'}</td>
+                <td class="px-5 py-3.5 font-bold text-m3-on-surface name-display">{user.name}</td>
+                <td class="px-5 py-3.5 text-m3-on-surface-variant text-[11px] name-display">{user.furigana || '-'}</td>
                 <td class="px-4 py-3.5 text-center text-m3-on-surface-variant">{user.gender || '-'}</td>
                 <td class="px-5 py-3.5">
                   <span class="inline-block px-3 py-0.5 rounded-full text-xs font-bold {user.roleCode === 0 ? 'bg-m3-secondary-container text-m3-on-secondary-container' : (user.roleCode === 9 ? 'bg-m3-warning-container text-m3-on-warning-container' : 'bg-m3-primary-container/70 text-m3-on-primary-container')}">
@@ -379,41 +393,47 @@
                   {#if !user.contact}
                     <span class="text-m3-on-surface-variant/60">-</span>
                   {:else if showAllContacts || revealedContacts.has(user.cardId || user.studentNo)}
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       on:click={() => toggleContactReveal(user.cardId || user.studentNo)}
-                      class="inline-flex items-center gap-1.5 text-m3-on-primary-container font-mono text-xs bg-m3-primary-container/70 hover:bg-m3-primary-container px-2.5 py-0.5 rounded-full transition text-left"
+                      aria-label={`${user.name}の連絡先をマスクする`}
+                      class="inline-flex items-center gap-1.5 text-m3-on-primary-container font-mono text-xs bg-m3-primary-container/70 hover:bg-m3-primary-container px-2.5 py-0.5 rounded-full transition-colors duration-150 text-left dads-focus"
                       title="クリックして再度マスクする"
                     >
                       <span>{user.contact}</span>
-                      <svg class="w-3 h-3 text-m3-primary flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg class="w-3 h-3 text-m3-primary flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                       </svg>
                     </button>
                   {:else}
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       on:click={() => toggleContactReveal(user.cardId || user.studentNo)}
-                      class="inline-flex items-center gap-1.5 text-m3-on-surface-variant hover:text-m3-primary font-mono text-xs bg-m3-surface-container-high hover:bg-m3-primary-container/50 px-2.5 py-0.5 rounded-full transition cursor-pointer"
+                      aria-label={`${user.name}の連絡先を表示する`}
+                      class="inline-flex items-center gap-1.5 text-m3-on-surface-variant hover:text-m3-primary font-mono text-xs bg-m3-surface-container-high hover:bg-m3-primary-container/50 px-2.5 py-0.5 rounded-full transition-colors duration-150 cursor-pointer dads-focus"
                       title="クリックして電話番号・連絡先を表示"
                     >
                       <span>••••••••</span>
-                      <svg class="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg class="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
                       </svg>
                     </button>
                   {/if}
                 </td>
                 <td class="px-5 py-3.5 text-m3-on-surface-variant truncate max-w-[140px]">{user.purpose || '-'}</td>
-                <td class="px-5 py-3.5 text-right space-x-1 whitespace-nowrap">
-                  <button 
+                <td class="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                  <button
+                    type="button"
                     on:click={() => onEditUser(user)}
-                    class="px-3 py-1 text-xs font-bold text-m3-primary hover:bg-m3-primary-container/60 rounded-full transition"
+                    aria-label={`${user.name}を編集`}
+                    class="m3-btn-text dads-target-xs"
                   >編集</button>
-                  <button 
+                  <button
+                    type="button"
                     on:click={() => onDeleteUser(user)}
-                    class="px-3 py-1 text-xs font-bold text-m3-error hover:bg-m3-error-container/60 rounded-full transition"
+                    aria-label={`${user.name}を削除`}
+                    class="m3-btn-danger-outlined dads-target-xs"
                   >削除</button>
                 </td>
               </tr>
@@ -433,10 +453,12 @@
           <div class="min-w-0 max-w-full justify-self-center flex flex-wrap items-center justify-center gap-3">
             <nav aria-label="ユーザー一覧のページ" class="flex max-w-full flex-wrap items-center justify-center gap-1 text-xs">
               <button
+                type="button"
                 disabled={userCurrentPage === 1}
+                aria-disabled={userCurrentPage === 1}
                 aria-label="前のページ"
                 on:click={() => setUserPage(userCurrentPage - 1)}
-                class="h-8 w-8 rounded-full border border-m3-outline-variant hover:bg-m3-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed font-bold"
+                class="h-8 w-8 rounded-full border border-m3-outline-variant hover:bg-m3-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed font-bold dads-focus"
               >‹</button>
 
               {#each userPageItems as item (item.key)}
@@ -444,9 +466,10 @@
                   <span aria-hidden="true" class="w-5 text-center text-m3-on-surface-variant">…</span>
                 {:else}
                   <button
+                    type="button"
                     aria-current={userCurrentPage === item.page ? 'page' : undefined}
                     on:click={() => setUserPage(item.page)}
-                    class="h-8 min-w-8 rounded-full px-2 font-bold transition-colors duration-150 {userCurrentPage === item.page ? 'bg-m3-primary text-m3-on-primary shadow-m3-1' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+                    class="h-8 min-w-8 rounded-full px-2 font-bold transition-colors duration-150 dads-focus {userCurrentPage === item.page ? 'bg-m3-primary text-m3-on-primary shadow-m3-1' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
                   >
                     {item.page}
                   </button>
@@ -454,14 +477,16 @@
               {/each}
 
               <button
+                type="button"
                 disabled={userCurrentPage === totalUserPages}
+                aria-disabled={userCurrentPage === totalUserPages}
                 aria-label="次のページ"
                 on:click={() => setUserPage(userCurrentPage + 1)}
-                class="h-8 w-8 rounded-full border border-m3-outline-variant hover:bg-m3-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed font-bold"
+                class="h-8 w-8 rounded-full border border-m3-outline-variant hover:bg-m3-surface-container-high disabled:opacity-40 disabled:cursor-not-allowed font-bold dads-focus"
               >›</button>
             </nav>
             <form class="flex items-center justify-center gap-2 text-xs" on:submit|preventDefault={() => setUserPage(userPageInput)}>
-              <label for="user-page-input" class="text-m3-on-surface-variant">ページへ移動</label>
+              <label for="user-page-input" class="text-m3-on-surface-variant">ページ</label>
               <input
                 id="user-page-input"
                 type="number"
@@ -472,7 +497,7 @@
                 class="h-8 w-16 rounded-full border border-m3-outline-variant bg-m3-surface-container-lowest text-center text-xs focus:outline-none focus:border-m3-primary"
               />
               <span class="text-m3-on-surface-variant">/ {totalUserPages}</span>
-              <button type="submit" class="m3-btn-tonal py-1.5 px-3 text-xs">移動</button>
+              <button type="submit" class="m3-btn-tonal dads-target-xs">移動</button>
             </form>
           </div>
           <div class="hidden md:block"></div>

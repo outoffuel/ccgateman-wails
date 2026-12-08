@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
   import { sortList } from '../../utils/sorting.js';
   import { formatLogTime } from '../../utils/date.js';
+  import { normalizeSearchText } from '../../utils/format.js';
 
   export let insideUsers = [];
   export let onOpenAdvanced = () => {};
@@ -59,11 +60,11 @@
   }
 
   $: filteredInsideUsers = sortList(insideUsers, insideSortKey, insideSortDir).filter(u => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.trim().toLowerCase();
-    const mName = (u.userName || '').toLowerCase().includes(q);
-    const mId = (u.studentNo || u.cardId || '').toLowerCase().includes(q);
-    const mRole = (u.roleName || '').toLowerCase().includes(q);
+    const q = normalizeSearchText(searchQuery);
+    if (!q) return true;
+    const mName = normalizeSearchText(u.userName).includes(q);
+    const mId = normalizeSearchText(u.studentNo || u.cardId).includes(q);
+    const mRole = normalizeSearchText(u.roleName).includes(q);
     return mName || mId || mRole;
   });
 </script>
@@ -76,13 +77,17 @@
       <p class="text-xs text-m3-on-surface-variant mt-0.5">現在、施設内にいる利用者のリアルタイム状況です</p>
     </div>
     <button 
+      type="button"
       on:click={onOpenAdvanced}
-      class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-m3-warning-container text-m3-on-warning-container hover:brightness-95 text-xs font-bold transition shadow-m3-1"
+      aria-label="一括強制退室・管理操作を開く"
+      title="一括強制退室・管理操作を開く"
+      class="m3-btn-outlined"
     >
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
       </svg>
-      <span>一括強制退室 / 管理操作</span>
+      <span>管理</span>
     </button>
   </div>
 
@@ -160,7 +165,7 @@
           {:else}
             {#each filteredInsideUsers as user}
               <tr class="hover:bg-m3-surface-container-high transition-colors duration-150">
-                <td class="px-6 py-4 font-bold text-m3-on-surface">{user.userName}</td>
+                <td class="px-6 py-4 font-bold text-m3-on-surface name-display">{user.userName}</td>
                 <td class="px-6 py-4">
                   <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold bg-m3-secondary-container text-m3-on-secondary-container">
                     {user.roleName || '-'}
