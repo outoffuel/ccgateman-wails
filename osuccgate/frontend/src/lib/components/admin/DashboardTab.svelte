@@ -1,4 +1,6 @@
 <script>
+  import FiscalYearSelect from './FiscalYearSelect.svelte';
+
   export let stats = {
     fiscalYear: 2026,
     currentInsideCount: 0,
@@ -147,19 +149,13 @@
           今年度へ
         </button>
       {/if}
-      <div class="flex items-center gap-2 bg-m3-surface-container-lowest border border-m3-outline-variant rounded-full px-4 py-1.5 text-xs">
-        <label for="dashboard-top-fy-select" class="font-bold text-m3-on-surface-variant">表示年度:</label>
-        <select
-          id="dashboard-top-fy-select"
-          value={selectedFiscalYear}
-          on:change={(e) => onSelectFiscalYear(Number(e.target.value))}
-          class="font-bold text-m3-primary bg-transparent focus:outline-none cursor-pointer"
-        >
-          {#each availableFiscalYears as fy}
-            <option value={fy}>{fy}年度</option>
-          {/each}
-        </select>
-      </div>
+      <FiscalYearSelect
+        id="dashboard-top-fy-select"
+        {availableFiscalYears}
+        {selectedFiscalYear}
+        {currentFiscalYear}
+        onSelect={onSelectFiscalYear}
+      />
     </div>
   </div>
 
@@ -511,8 +507,8 @@
   </div>
 
   <!-- 月別・区分別入退室集計テーブル (M3 Data Table Style) -->
-  <div class="m3-card-elevated overflow-hidden">
-    <div class="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between border-b border-m3-outline-variant/40 gap-3">
+  <div class="m3-card-elevated">
+    <div class="px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between border-b border-m3-outline-variant/40 gap-3 rounded-t-3xl">
       <div class="flex items-center gap-3">
         <h3 class="text-base font-bold text-m3-on-surface">月別・区分別入退室記録</h3>
         <span class="px-3 py-0.5 rounded-full text-xs bg-m3-secondary-container text-m3-on-secondary-container font-bold">
@@ -520,27 +516,22 @@
         </span>
       </div>
       <div class="flex flex-wrap items-center gap-3">
-        <!-- 表示年度プルダウン (M3 Pill Select) -->
-        <div class="flex items-center gap-2 bg-m3-surface-container-low border border-m3-outline-variant rounded-full px-3.5 py-1 text-xs">
-          <label for="dashboard-fy-select" class="font-semibold text-m3-on-surface-variant">表示年度:</label>
-          <select 
-            id="dashboard-fy-select"
-            value={selectedFiscalYear} 
-            on:change={(e) => onSelectFiscalYear(Number(e.target.value))}
-            class="font-bold text-m3-primary bg-transparent focus:outline-none cursor-pointer"
-          >
-            {#each availableFiscalYears as fy}
-              <option value={fy}>{fy}年度</option>
-            {/each}
-          </select>
-        </div>
+        <FiscalYearSelect
+          id="dashboard-fy-select"
+          {availableFiscalYears}
+          {selectedFiscalYear}
+          {currentFiscalYear}
+          size="sm"
+          align="left"
+          onSelect={onSelectFiscalYear}
+        />
         <span class="text-xs text-m3-on-surface-variant">
           ※区分内訳および当月までの合計は「入室回数（のべ利用人数）」、入退室総数は「入室＋退室」
         </span>
       </div>
     </div>
 
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto rounded-b-3xl">
       <table class="w-full text-xs text-left border-collapse">
         <thead class="bg-m3-surface-container-low text-m3-on-surface-variant font-bold border-b border-m3-outline-variant/60">
           <tr>

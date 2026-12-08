@@ -124,11 +124,86 @@ jobs:
     needs: [version, build]
     runs-on: ubuntu-latest
     steps:
+      - name: Check out source for release notes
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download platform binaries
         uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
+
+      - name: Generate release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.version.outputs.release_tag }}
+          APP_VERSION: ${{ needs.version.outputs.app_version }}
+          UPDATE_TAG: ${{ needs.version.outputs.update_tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          # ローリングタグ (dev-latest / latest) はノート生成前に最新コミットへ更新し、
+          # GitHub generate-notes API が常に今回のコミットを基準に差分を計算できるようにする
+          if [[ "${UPDATE_TAG}" == "true" ]]; then
+            git tag -f "${RELEASE_TAG}" "${GITHUB_SHA}"
+            git push origin "refs/tags/${RELEASE_TAG}" --force
+          fi
+
+          BUILD_TIME="$(TZ=Asia/Tokyo date +'%Y-%m-%d %H:%M JST')"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+
+          PREV_TAG=""
+          if [[ "${RELEASE_TAG}" == "dev-latest" ]]; then
+            if git rev-parse -q --verify "refs/tags/latest" >/dev/null; then
+              PREV_TAG="latest"
+            else
+              PREV_TAG="$(git tag --list 'v*' --sort=-v:refname | awk 'NR==1')"
+            fi
+          elif [[ "${RELEASE_TAG}" == "latest" ]]; then
+            PREV_TAG="$(git tag --list 'v*' --sort=-v:refname | awk 'NR==1')"
+          else
+            PREV_TAG="$(git tag --list 'v*' --sort=-v:refname | awk -v cur="${RELEASE_TAG}" '$0 != cur { print; exit }')"
+          fi
+
+          API_ARGS=(
+            -f "tag_name=${RELEASE_TAG}"
+            -f "target_commitish=${GITHUB_SHA}"
+          )
+          if [[ -n "${PREV_TAG}" && "${PREV_TAG}" != "${RELEASE_TAG}" ]]; then
+            API_ARGS+=(-f "previous_tag_name=${PREV_TAG}")
+          fi
+
+          GENERATED_NOTES="$(gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${API_ARGS[@]}" --jq '.body' 2>/dev/null || true)"
+
+          COMMIT_RANGE="HEAD"
+          if [[ -n "${PREV_TAG}" ]] && git rev-parse -q --verify "refs/tags/${PREV_TAG}" >/dev/null; then
+            COMMIT_RANGE="${PREV_TAG}..HEAD"
+          fi
+          RECENT_COMMITS="$(git log --no-merges --pretty=format:'- `%h` %s (%cs)' -n 15 "${COMMIT_RANGE}" 2>/dev/null || true)"
+          if [[ -z "${RECENT_COMMITS}" ]]; then
+            RECENT_COMMITS="$(git log --no-merges --pretty=format:'- `%h` %s (%cs)' -n 10 HEAD 2>/dev/null || true)"
+          fi
+
+          {
+            echo "## ビルド情報"
+            echo "- **バージョン**: \`${APP_VERSION}\`"
+            echo "- **対象**: \`${REF_NAME}\` (\`${SHORT_SHA}\`)"
+            echo "- **ビルド日時**: ${BUILD_TIME}"
+            echo ""
+            if [[ -n "${GENERATED_NOTES}" ]]; then
+              echo "${GENERATED_NOTES}"
+              echo ""
+            fi
+            if [[ -n "${RECENT_COMMITS}" ]]; then
+              echo "### 最近のコミット"
+              echo "${RECENT_COMMITS}"
+            fi
+          } > release-notes.md
+
+          cat release-notes.md
 
       - name: Create release and upload binaries
         uses: softprops/action-gh-release@v2
@@ -137,5 +212,7 @@ jobs:
           name: ${{ needs.version.outputs.release_name }}
           prerelease: ${{ needs.version.outputs.is_prerelease == 'true' }}
           update_tag: ${{ needs.version.outputs.update_tag == 'true' }}
-          generate_release_notes: true
+          body_path: release-notes.md
+          append_body: false
+          generate_release_notes: false
           files: release-assets/*

@@ -482,6 +482,7 @@
           {processedLogs}
           {availableFiscalYears}
           {selectedFiscalYear}
+          {currentFiscalYear}
           onSelectFiscalYear={handleSelectFiscalYear}
           onRenewalUser={handleOpenRenewalUser}
           onRegisterUnregistered={handleOpenRegisterUnregistered}

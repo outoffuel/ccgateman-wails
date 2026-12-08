@@ -3,6 +3,7 @@
   import { sortList } from '../../utils/sorting.js';
   import { clampPage, getPageItems } from '../../utils/pagination.js';
   import { normalizeSearchText } from '../../utils/format.js';
+  import FiscalYearSelect from './FiscalYearSelect.svelte';
 
   export let users = [];
   export let availableFiscalYears = [2026];
@@ -130,20 +131,13 @@
       <p class="text-xs text-m3-on-surface-variant mt-0.5">クリエイトセンターへの入室を許可する利用者を登録・管理します（列幅調整・ソート対応）</p>
     </div>
     <div class="flex items-center gap-3">
-      <!-- 表示年度プルダウン (M3 Pill Select) -->
-      <div class="flex items-center gap-2 bg-m3-surface-container-lowest border border-m3-outline-variant rounded-full px-4 py-2 shadow-m3-1">
-        <label for="users-fiscal-year-select" class="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">表示年度:</label>
-        <select 
-          id="users-fiscal-year-select" 
-          value={selectedFiscalYear} 
-          on:change={(e) => onSelectFiscalYear(Number(e.target.value))}
-          class="text-xs font-bold text-m3-primary bg-transparent focus:outline-none cursor-pointer"
-        >
-          {#each availableFiscalYears as fy}
-            <option value={fy}>{fy}年度</option>
-          {/each}
-        </select>
-      </div>
+      <FiscalYearSelect
+        id="users-fiscal-year-select"
+        {availableFiscalYears}
+        {selectedFiscalYear}
+        {currentFiscalYear}
+        onSelect={onSelectFiscalYear}
+      />
 
       <!-- M3 Filled Pill Button -->
       <button
