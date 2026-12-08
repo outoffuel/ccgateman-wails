@@ -1,5 +1,6 @@
 <script>
   import { tick } from 'svelte';
+  import { normalizeIdentifierInput } from '../../utils/format.js';
 
   export let isOpen = false;
   export let mode = 'create'; // 'create' | 'edit' | 'renewal'
@@ -27,37 +28,37 @@
 
   function initForm() {
     if (mode === 'edit' && initialUser) {
-      formStudentNo = initialUser.studentNo || '';
+      formStudentNo = normalizeIdentifierInput(initialUser.studentNo || '');
       formName = initialUser.name || '';
       formFurigana = initialUser.furigana || '';
       formGender = initialUser.gender || '男';
       formRoleName = initialUser.roleName || '学生';
       formRoleCode = initialUser.roleCode ?? (initialUser.roleName === '教職員' ? 0 : initialUser.roleName === '学生スタッフ' ? 9 : 1);
-      formCardId = initialUser.cardId || '';
+      formCardId = normalizeIdentifierInput(initialUser.cardId || '');
       formContact = initialUser.contact || '';
       formPurpose = initialUser.purpose || '';
       formAdminNo = initialUser.adminNo || '';
     } else if (mode === 'renewal' && initialUser) {
       // 過去年度からの更新: 前年度の登録情報を引き継ぎ、管理番号は今年度の連番で自動採番するため空欄にする
-      formStudentNo = initialUser.studentNo || '';
+      formStudentNo = normalizeIdentifierInput(initialUser.studentNo || '');
       formName = initialUser.name || '';
       formFurigana = initialUser.furigana || '';
       formGender = initialUser.gender || '男';
       formRoleName = initialUser.roleName || '学生';
       formRoleCode = initialUser.roleCode ?? (initialUser.roleName === '教職員' ? 0 : initialUser.roleName === '学生スタッフ' ? 9 : 1);
-      formCardId = initialUser.cardId || '';
+      formCardId = normalizeIdentifierInput(initialUser.cardId || '');
       formContact = initialUser.contact || '';
       formPurpose = initialUser.purpose || '';
       formAdminNo = ''; // 今年度の新規採番
     } else if (mode === 'create' && initialUser) {
       // 未登録カードからの新規登録: 渡されたカードID/学籍番号を自動セット
-      formStudentNo = initialUser.studentNo || initialUser.cardId || '';
+      formStudentNo = normalizeIdentifierInput(initialUser.studentNo || initialUser.cardId || '');
       formName = initialUser.name || '';
       formFurigana = initialUser.furigana || '';
       formGender = initialUser.gender || '男';
       formRoleName = initialUser.roleName || '学生';
       formRoleCode = initialUser.roleCode ?? 1;
-      formCardId = initialUser.cardId || '';
+      formCardId = normalizeIdentifierInput(initialUser.cardId || '');
       formContact = initialUser.contact || '';
       formPurpose = initialUser.purpose || '';
       formAdminNo = '';
@@ -107,8 +108,56 @@
     else formRoleCode = 1;
   }
 
+  // 学籍番号入力時に小文字・全角英数字をリアルタイムで半角大文字へ強制変換（IME変換中は待機）
+  function handleStudentNoInput(e) {
+    if (e.isComposing) return;
+    const target = e.currentTarget;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    const upper = normalizeIdentifierInput(target.value);
+    if (target.value !== upper) {
+      target.value = upper;
+      if (start !== null && end !== null) {
+        try {
+          target.setSelectionRange(start, end);
+        } catch (_) {}
+      }
+    }
+    formStudentNo = upper;
+  }
+
+  function handleStudentNoCommit() {
+    formStudentNo = normalizeIdentifierInput(formStudentNo);
+  }
+
+  function handleCardIdInput(e) {
+    if (e.isComposing) return;
+    const target = e.currentTarget;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    const upper = normalizeIdentifierInput(target.value);
+    if (target.value !== upper) {
+      target.value = upper;
+      if (start !== null && end !== null) {
+        try {
+          target.setSelectionRange(start, end);
+        } catch (_) {}
+      }
+    }
+    formCardId = upper;
+  }
+
+  function handleCardIdCommit() {
+    formCardId = normalizeIdentifierInput(formCardId);
+  }
+
   async function handleSubmit() {
-    if (!formStudentNo.trim()) {
+    const normalizedStudentNo = normalizeIdentifierInput(formStudentNo).trim();
+    const normalizedCardId = normalizeIdentifierInput(formCardId).trim();
+    formStudentNo = normalizedStudentNo;
+    formCardId = normalizedCardId;
+
+    if (!normalizedStudentNo) {
       formError = '学籍番号 / 職員番号は必須です';
       return;
     }
@@ -117,11 +166,11 @@
       return;
     }
 
-    const finalCardId = formCardId.trim() || formStudentNo.trim();
+    const finalCardId = normalizedCardId || normalizedStudentNo;
     const userData = {
       cardId: finalCardId,
       fiscalYear: currentFiscalYear,
-      studentNo: formStudentNo.trim(),
+      studentNo: normalizedStudentNo,
       name: formName.trim(),
       furigana: formFurigana.trim(),
       gender: formGender,
@@ -159,7 +208,12 @@
         <h3 class="text-base font-bold text-slate-800">
           {mode === 'create' ? '利用者新規登録' : (mode === 'renewal' ? `利用者登録の更新（${currentFiscalYear}年度）` : '利用者情報の編集')}
         </h3>
-        <button on:click={onClose} class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+        <button
+          type="button"
+          on:click={onClose}
+          aria-label="閉じる"
+          class="dads-focus text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 p-2 rounded-full transition"
+        >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
           </svg>
@@ -177,17 +231,22 @@
         <!-- 1. 学籍番号 / 職員番号 (必須) -->
         <div>
           <label for="form-student-no" class="block text-xs font-bold text-slate-700 mb-1">
-            学籍番号 / 職員番号 <span class="text-rose-500">*</span>
+            学籍番号 / 職員番号 <span class="text-rose-600">*</span>
           </label>
           <input 
             id="form-student-no"
             type="text" 
             bind:this={studentNoInput}
-            bind:value={formStudentNo} 
+            value={formStudentNo}
+            on:input={handleStudentNoInput}
+            on:compositionend={handleStudentNoInput}
+            on:blur={handleStudentNoCommit}
             required 
-            placeholder="例: A0012345 (カードIDが空の場合はこの番号が照合に使われます)" 
-            class="w-full text-xs px-3.5 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono uppercase" 
+            autocapitalize="characters"
+            placeholder="例: A0012345（小文字は自動で半角大文字に変換されます）" 
+            class="dads-focus w-full text-xs px-3.5 py-2.5 border border-slate-400 rounded-lg focus:border-[#0017C1] font-mono uppercase" 
           />
+          <p class="text-[11px] text-slate-500 mt-1">※アルファベットは入力時に自動で半角大文字へ変換して保存されます</p>
         </div>
 
         <!-- 2. 氏名 (必須) -->
@@ -255,11 +314,15 @@
           <input 
             id="form-card-id"
             type="text" 
-            bind:value={formCardId} 
+            value={formCardId}
+            on:input={handleCardIdInput}
+            on:compositionend={handleCardIdInput}
+            on:blur={handleCardIdCommit}
+            autocapitalize="characters"
             placeholder="未入力の場合は学籍番号と同じ値が自動適用されます" 
-            class="w-full text-xs px-3.5 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono" 
+            class="dads-focus w-full text-xs px-3.5 py-2.5 border border-slate-400 rounded-lg focus:border-[#0017C1] font-mono uppercase" 
           />
-          <p class="text-[11px] text-slate-400 mt-1">※PaSoRiのNFC IDm番号や個別カード番号を別途割り当てる場合に入力</p>
+          <p class="text-[11px] text-slate-500 mt-1">※PaSoRiのNFC IDm番号や個別カード番号を別途割り当てる場合に入力</p>
         </div>
 
         <!-- 7. 連絡先 (04prompt) -->
@@ -286,21 +349,23 @@
           />
         </div>
 
-        <!-- フッターボタン -->
+        <!-- フッターボタン (DADS × MD3: 簡潔なアクションラベル) -->
         <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-3 sticky bottom-0 bg-white">
           <button 
             type="button" 
             on:click={onClose} 
-            class="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50"
+            class="dads-btn dads-btn-neutral dads-btn-sm"
           >
             キャンセル
           </button>
           <button 
             type="submit" 
             disabled={isSaving}
-            class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm disabled:opacity-50"
+            aria-disabled={isSaving}
+            aria-label={mode === 'create' ? '利用者を登録' : (mode === 'renewal' ? '今年度登録を更新' : '利用者情報を保存')}
+            class="dads-btn dads-btn-primary dads-btn-sm"
           >
-            {isSaving ? '保存中...' : (mode === 'create' ? '登録' : (mode === 'renewal' ? '今年度として登録' : '保存'))}
+            {isSaving ? '保存中...' : (mode === 'create' ? '登録' : (mode === 'renewal' ? '更新' : '保存'))}
           </button>
         </div>
       </form>

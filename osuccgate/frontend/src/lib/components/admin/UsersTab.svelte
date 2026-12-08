@@ -144,15 +144,17 @@
         </select>
       </div>
 
-      <!-- 目立つ青色の ＋ 新規登録 ボタン -->
+      <!-- プライマリ登録ボタン (DADS Solid Fill × MD3) -->
       <button 
+        type="button"
         on:click={onCreateUser}
-        class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center justify-center gap-1.5"
+        aria-label="利用者を新規登録"
+        class="dads-btn dads-btn-primary dads-btn-sm"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
         </svg>
-        新規登録
+        <span>登録</span>
       </button>
     </div>
   </div>
@@ -160,14 +162,16 @@
   {#if selectedFiscalYear !== currentFiscalYear}
     <div class="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center justify-between">
       <div class="flex items-center gap-2">
-        <span class="font-bold">⚠️ アーカイブ表示中：</span>
-        <span>現在は過去の「{selectedFiscalYear}年度」の登録者マスターを表示しています。</span>
+        <span class="font-bold">アーカイブ表示中：</span>
+        <span>現在は過去の「{selectedFiscalYear}年度」の登録者マスターを表示しています（今年度：{currentFiscalYear}年度）。</span>
       </div>
       <button 
+        type="button"
         on:click={() => onSelectFiscalYear(currentFiscalYear)}
-        class="text-xs font-bold text-amber-900 hover:underline"
+        aria-label={`${currentFiscalYear}年度へ戻る`}
+        class="dads-btn dads-btn-text dads-btn-xs"
       >
-        今年度（{currentFiscalYear}年度）に戻る →
+        今年度へ
       </button>
     </div>
   {/if}
@@ -189,23 +193,35 @@
     </div>
 
     <div class="flex items-center gap-2">
-      <span class="text-xs font-semibold text-slate-500 mr-1">区分絞り込み:</span>
-      <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-medium">
+      <span class="text-xs font-semibold text-slate-500 mr-1">区分:</span>
+      <div class="inline-flex rounded-full bg-slate-100 p-1 border border-slate-200 text-xs font-medium" role="tablist" aria-label="区分絞り込み">
         <button 
+          type="button"
+          role="tab"
+          aria-selected={userRoleFilter === 'all'}
           on:click={() => userRoleFilter = 'all'} 
-          class="px-3.5 py-1.5 rounded-md font-bold transition {userRoleFilter === 'all' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+          class="dads-focus px-3.5 py-1.5 rounded-full font-bold transition {userRoleFilter === 'all' ? 'bg-[#0017C1] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}"
         >すべて</button>
         <button 
+          type="button"
+          role="tab"
+          aria-selected={userRoleFilter === '学生'}
           on:click={() => userRoleFilter = '学生'} 
-          class="px-3.5 py-1.5 rounded-md font-bold transition {userRoleFilter === '学生' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+          class="dads-focus px-3.5 py-1.5 rounded-full font-bold transition {userRoleFilter === '学生' ? 'bg-[#0017C1] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}"
         >学生</button>
         <button 
+          type="button"
+          role="tab"
+          aria-selected={userRoleFilter === '教職員'}
           on:click={() => userRoleFilter = '教職員'} 
-          class="px-3.5 py-1.5 rounded-md font-bold transition {userRoleFilter === '教職員' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+          class="dads-focus px-3.5 py-1.5 rounded-full font-bold transition {userRoleFilter === '教職員' ? 'bg-[#0017C1] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}"
         >教職員</button>
         <button 
+          type="button"
+          role="tab"
+          aria-selected={userRoleFilter === '学生スタッフ'}
           on:click={() => userRoleFilter = '学生スタッフ'} 
-          class="px-3.5 py-1.5 rounded-md font-bold transition {userRoleFilter === '学生スタッフ' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+          class="dads-focus px-3.5 py-1.5 rounded-full font-bold transition {userRoleFilter === '学生スタッフ' ? 'bg-[#0017C1] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}"
         >スタッフ</button>
       </div>
     </div>
@@ -239,13 +255,16 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-3">
-        <!-- 個人情報一括表示 / 非表示トグルボタン -->
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-semibold text-slate-600">連絡先:</span>
+        <!-- 個人情報一括表示 / 非表示トグルボタン (機能説明は外側ラベル＋aria-labelへ分離) -->
         <button 
           type="button"
           on:click={toggleShowAllContacts}
-          class="flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg border transition {showAllContacts ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}"
+          aria-pressed={showAllContacts}
+          aria-label={showAllContacts ? '連絡先を一括マスクする' : '連絡先を一括表示する'}
           title="電話番号やメールアドレスなどの個人情報のマスクを一括切り替え"
+          class="dads-btn dads-btn-xs {showAllContacts ? 'dads-btn-tonal' : 'dads-btn-neutral'}"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             {#if showAllContacts}
@@ -255,7 +274,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
             {/if}
           </svg>
-          <span>{showAllContacts ? '連絡先を一括マスク' : '連絡先を一括表示'}</span>
+          <span>{showAllContacts ? '非表示' : '表示'}</span>
         </button>
       </div>
     </div>
@@ -384,15 +403,21 @@
                   {/if}
                 </td>
                 <td class="px-5 py-3.5 text-slate-500 truncate max-w-[140px]">{user.purpose || '-'}</td>
-                <td class="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
-                  <button 
-                    on:click={() => onEditUser(user)}
-                    class="px-2 py-1 text-xs font-bold text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition"
-                  >編集</button>
-                  <button 
-                    on:click={() => onDeleteUser(user)}
-                    class="px-2 py-1 text-xs font-bold text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded transition"
-                  >削除</button>
+                <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center gap-1.5">
+                    <button 
+                      type="button"
+                      on:click={() => onEditUser(user)}
+                      aria-label={`${user.name}を編集`}
+                      class="dads-btn dads-btn-text dads-btn-xs"
+                    >編集</button>
+                    <button 
+                      type="button"
+                      on:click={() => onDeleteUser(user)}
+                      aria-label={`${user.name}を削除`}
+                      class="dads-btn dads-btn-danger-outline dads-btn-xs"
+                    >削除</button>
+                  </div>
                 </td>
               </tr>
             {/each}
@@ -411,10 +436,12 @@
           <div class="min-w-0 max-w-full justify-self-center flex flex-wrap items-center justify-center gap-3">
             <nav aria-label="ユーザー一覧のページ" class="flex max-w-full flex-wrap items-center justify-center gap-1 text-xs">
               <button
+                type="button"
                 disabled={userCurrentPage === 1}
+                aria-disabled={userCurrentPage === 1}
                 aria-label="前のページ"
                 on:click={() => setUserPage(userCurrentPage - 1)}
-                class="h-8 w-8 rounded border border-slate-300 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed"
+                class="dads-focus h-8 w-8 rounded-full border border-slate-400 hover:bg-slate-100 disabled:text-slate-300 disabled:border-slate-200 disabled:cursor-not-allowed"
               >‹</button>
 
               {#each userPageItems as item (item.key)}
@@ -422,9 +449,10 @@
                   <span aria-hidden="true" class="w-5 text-center text-slate-500">…</span>
                 {:else}
                   <button
+                    type="button"
                     aria-current={userCurrentPage === item.page ? 'page' : undefined}
                     on:click={() => setUserPage(item.page)}
-                    class="h-8 min-w-8 rounded px-1.5 font-bold {userCurrentPage === item.page ? 'bg-blue-600 text-white' : 'border border-slate-200 hover:bg-slate-50 text-slate-700'}"
+                    class="dads-focus h-8 min-w-8 rounded-full px-2 font-bold {userCurrentPage === item.page ? 'bg-[#0017C1] text-white' : 'border border-slate-300 hover:bg-slate-100 text-slate-800'}"
                   >
                     {item.page}
                   </button>
@@ -432,14 +460,16 @@
               {/each}
 
               <button
+                type="button"
                 disabled={userCurrentPage === totalUserPages}
+                aria-disabled={userCurrentPage === totalUserPages}
                 aria-label="次のページ"
                 on:click={() => setUserPage(userCurrentPage + 1)}
-                class="h-8 w-8 rounded border border-slate-300 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed"
+                class="dads-focus h-8 w-8 rounded-full border border-slate-400 hover:bg-slate-100 disabled:text-slate-300 disabled:border-slate-200 disabled:cursor-not-allowed"
               >›</button>
             </nav>
             <form class="flex items-center justify-center gap-2 text-xs" on:submit|preventDefault={() => setUserPage(userPageInput)}>
-              <label for="user-page-input" class="text-slate-600">ページへ移動</label>
+              <label for="user-page-input" class="text-slate-600">ページ</label>
               <input
                 id="user-page-input"
                 type="number"
@@ -447,10 +477,10 @@
                 max={totalUserPages}
                 bind:value={userPageInput}
                 on:change={(event) => setUserPage(event.currentTarget.value)}
-                class="h-8 w-16 rounded border border-slate-300 text-center text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                class="dads-focus h-8 w-16 rounded-lg border border-slate-400 text-center text-xs"
               />
               <span class="text-slate-500">/ {totalUserPages}</span>
-              <button type="submit" class="h-8 rounded border border-slate-300 px-2 font-semibold text-slate-700 hover:bg-slate-50">移動</button>
+              <button type="submit" class="dads-btn dads-btn-neutral dads-btn-xs">移動</button>
             </form>
           </div>
           <div class="hidden md:block"></div>

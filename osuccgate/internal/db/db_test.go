@@ -202,3 +202,68 @@ func TestDashboardAndMonthlyStats_Over500AndFiscalYear(t *testing.T) {
 		t.Errorf("Unexpected monthly stat row: %+v", row)
 	}
 }
+
+func TestStudentNo_ForceUppercaseNormalization(t *testing.T) {
+	if got := NormalizeIdentifier("b2026001a"); got != "B2026001A" {
+		t.Fatalf("Expected B2026001A, got %s", got)
+	}
+	if got := NormalizeIdentifier(" ａ00123ｂｃ "); got != "A00123BC" {
+		t.Fatalf("Expected A00123BC, got %s", got)
+	}
+
+	tempDir, err := os.MkdirTemp("", "osuccgate_upper_test_*")
+	if err != nil {
+		t.Fatalf("Failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tempDir)
+
+	dbPath := filepath.Join(tempDir, "test_upper.db")
+	mgr, err := InitDB(dbPath)
+	if err != nil {
+		t.Fatalf("InitDB failed: %v", err)
+	}
+	defer mgr.Close()
+
+	// 小文字アルファベット混在の学籍番号で UpsertUser -> 大文字で保存されること
+	u := &RegisteredUser{
+		Name:      "大文字 検証",
+		RoleName:  "学生",
+		RoleCode:  1,
+		StudentNo: "b2026xyz",
+	}
+	if err := mgr.UpsertUser(u); err != nil {
+		t.Fatalf("UpsertUser failed: %v", err)
+	}
+	if u.StudentNo != "B2026XYZ" || u.CardID != "B2026XYZ" {
+		t.Errorf("Expected uppercase StudentNo/CardID B2026XYZ, got studentNo=%s, cardId=%s", u.StudentNo, u.CardID)
+	}
+
+	// 小文字・大文字どちらのクエリでも取得できること
+	fetched, err := mgr.GetUser("b2026xyz")
+	if err != nil || fetched == nil {
+		t.Fatalf("GetUser with lowercase failed: %v", err)
+	}
+	if fetched.StudentNo != "B2026XYZ" || fetched.CardID != "B2026XYZ" {
+		t.Errorf("Expected persisted uppercase B2026XYZ, got %+v", fetched)
+	}
+
+	// ImportUsers でも小文字・全角英数字が大文字半角に変換されて保存されること
+	_, err = mgr.ImportUsers([]RegisteredUser{
+		{
+			Name:      "インポート 検証",
+			RoleName:  "学生",
+			RoleCode:  1,
+			StudentNo: "ｔ２０２６ab1",
+		},
+	})
+	if err != nil {
+		t.Fatalf("ImportUsers failed: %v", err)
+	}
+	fetched2, err := mgr.GetUser("T2026AB1")
+	if err != nil || fetched2 == nil {
+		t.Fatalf("GetUser after ImportUsers failed: %v", err)
+	}
+	if fetched2.StudentNo != "T2026AB1" || fetched2.CardID != "T2026AB1" {
+		t.Errorf("Expected T2026AB1, got %+v", fetched2)
+	}
+}

@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { normalizeIdentifierInput } from '../utils/format.js';
   import { 
     DeleteUser, 
     ClearAllLogs, 
@@ -143,8 +144,26 @@
     }
   }
 
+  function handleDeleteCardIdInput(e) {
+    if (e.isComposing) return;
+    const target = e.currentTarget;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    const upper = normalizeIdentifierInput(target.value);
+    if (target.value !== upper) {
+      target.value = upper;
+      if (start !== null && end !== null) {
+        try {
+          target.setSelectionRange(start, end);
+        } catch (_) {}
+      }
+    }
+    deleteCardId = upper;
+  }
+
   async function handleDeleteUser() {
-    const id = deleteCardId.trim();
+    const id = normalizeIdentifierInput(deleteCardId).trim();
+    deleteCardId = id;
     if (!id) {
       isError = true;
       statusMessage = '削除するカードIDまたは学籍番号を入力してください';
@@ -209,16 +228,18 @@
         <button 
           type="button" 
           on:click={onClose}
-          class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 px-4 rounded-xl text-sm transition"
+          aria-label="操作を中止して戻る"
+          class="dads-btn dads-btn-dark dads-btn-dark-outline w-full"
         >
-          中止（戻る）
+          中止
         </button>
         <button 
           type="button" 
           on:click={handleConfirm}
-          class="bg-rose-600 hover:bg-rose-500 text-white font-bold py-3 px-4 rounded-xl text-sm transition shadow-lg shadow-rose-600/30"
+          aria-label="警告を了承して継続"
+          class="dads-btn dads-btn-dark dads-btn-dark-danger w-full"
         >
-          了承して継続
+          継続
         </button>
       </div>
 
@@ -256,12 +277,14 @@
               type="button"
               on:click={handleCheckUpdate}
               disabled={isCheckingUpdate || isApplyingUpdate}
-              class="bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white text-xs font-bold py-2 px-4 rounded-xl transition shadow-xs flex items-center gap-1.5"
+              aria-disabled={isCheckingUpdate || isApplyingUpdate}
+              aria-label="最新バージョンの有無を確認"
+              class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-outline"
             >
-              <svg class={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class={`w-4 h-4 ${isCheckingUpdate ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
-              {isCheckingUpdate ? '確認中...' : '更新を確認'}
+              <span>{isCheckingUpdate ? '確認中...' : '確認'}</span>
             </button>
 
             {#if updateInfo && updateInfo.hasUpdate}
@@ -269,11 +292,16 @@
                 type="button"
                 on:click={handleApplyUpdate}
                 disabled={isApplyingUpdate}
-                class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold py-2 px-4 rounded-xl transition shadow-md shadow-emerald-600/30 flex items-center gap-1.5 animate-pulse"
+                aria-disabled={isApplyingUpdate}
+                aria-label={`バージョン ${updateInfo.version} へ更新して再起動`}
+                class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-primary"
               >
-                <span>🚀</span>
-                {isApplyingUpdate ? '更新中 (再起動待機)...' : `今すぐ更新して再起動 (${updateInfo.version})`}
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>{isApplyingUpdate ? '更新中...' : '更新'}</span>
               </button>
+              <span class="text-xs font-mono text-blue-300">対象: {updateInfo.version}</span>
             {/if}
           </div>
         </div>
@@ -289,7 +317,7 @@
           
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <!-- 利用者CSVインポート -->
-            <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800 flex flex-col justify-between gap-2">
+            <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800 flex flex-col justify-between gap-3">
               <div>
                 <div class="text-xs font-bold text-white flex items-center gap-1.5">
                   <span>👥</span> 利用者登録マスター CSV
@@ -299,15 +327,17 @@
                 </p>
               </div>
               <button 
+                type="button"
                 on:click={handleImportUsers}
-                class="w-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2 px-3 rounded-lg transition shadow-sm"
+                aria-label="利用者登録マスターCSVをインポート"
+                class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-primary w-full"
               >
-                利用者CSVをインポート
+                インポート
               </button>
             </div>
 
             <!-- ログCSVインポート -->
-            <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800 flex flex-col justify-between gap-2">
+            <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800 flex flex-col justify-between gap-3">
               <div>
                 <div class="text-xs font-bold text-white flex items-center gap-1.5">
                   <span>📋</span> 入退室ログ CSV
@@ -317,10 +347,12 @@
                 </p>
               </div>
               <button 
+                type="button"
                 on:click={handleImportLogs}
-                class="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2 px-3 rounded-lg transition shadow-sm"
+                aria-label="入退室ログCSVをインポート"
+                class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-primary w-full"
               >
-                ログCSVをインポート
+                インポート
               </button>
             </div>
           </div>
@@ -334,19 +366,22 @@
           <p class="text-xs text-slate-400 mb-3">
             指定した年度（4月1日〜翌年3月31日）のログをCSV形式でダウンロード・保存します。
           </p>
-          <div class="flex gap-2">
+          <div class="flex gap-2 items-center">
             <input 
               type="number" 
               bind:value={exportYear} 
               min="2000" 
               max="2100" 
-              class="bg-slate-900 border border-slate-700 text-white rounded-xl px-3 py-2 text-sm w-32 font-mono"
+              aria-label="出力対象年度"
+              class="dads-focus-dark bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm w-32 font-mono"
             />
             <button 
+              type="button"
               on:click={handleExportCSV}
-              class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold px-4 py-2 rounded-xl transition shadow-sm"
+              aria-label="指定年度の入退室ログをCSV出力"
+              class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-primary"
             >
-              CSVエクスポート保存
+              出力
             </button>
           </div>
         </div>
@@ -360,38 +395,45 @@
             現在在室中のすべての利用者を即座に強制退室させます（毎日23:00に自動実行される処理の手動トリガーです）。
           </p>
           <button 
+            type="button"
             on:click={handleForceExitAll}
-            class="w-full bg-amber-700 hover:bg-amber-600 text-white text-sm font-bold py-2.5 px-4 rounded-xl transition shadow-sm"
+            aria-label="在室中メンバーを一括強制退室"
+            class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-warning w-full"
           >
-            在室中メンバーを一括強制退室
+            実行
           </button>
         </div>
 
-        <!-- 3. 登録者の削除 -->
+        <!-- 4. 登録者の削除 -->
         <div class="p-4 bg-slate-800/60 rounded-2xl border border-slate-700/60">
           <div class="font-bold text-rose-300 text-sm mb-1 flex items-center gap-2">
             <span>🗑️</span> 登録利用者の削除
           </div>
           <p class="text-xs text-slate-400 mb-2">
-            削除対象の識別カードID（磁気またはNFC IDm）を指定して削除します。
+            削除対象の識別カードID（磁気またはNFC IDm）または学籍番号を指定して削除します。
           </p>
-          <div class="flex gap-2">
+          <div class="flex gap-2 items-center">
             <input 
               type="text" 
-              bind:value={deleteCardId} 
-              placeholder="カードIDを入力" 
-              class="bg-slate-900 border border-slate-700 text-white rounded-xl px-3 py-2 text-sm flex-1 font-mono"
+              value={deleteCardId}
+              on:input={handleDeleteCardIdInput}
+              on:compositionend={handleDeleteCardIdInput}
+              autocapitalize="characters"
+              placeholder="カードID / 学籍番号を入力" 
+              class="dads-focus-dark bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm flex-1 font-mono uppercase"
             />
             <button 
+              type="button"
               on:click={handleDeleteUser}
-              class="bg-rose-700 hover:bg-rose-600 text-white text-sm font-semibold px-4 py-2 rounded-xl transition"
+              aria-label="指定した利用者を削除"
+              class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-danger"
             >
-              削除実行
+              削除
             </button>
           </div>
         </div>
 
-        <!-- 4. 入退室ログ全削除 -->
+        <!-- 5. 入退室ログ全削除 -->
         <div class="p-4 bg-slate-800/60 rounded-2xl border border-slate-700/60">
           <div class="font-bold text-rose-400 text-sm mb-1 flex items-center gap-2">
             <span>💣</span> 全入退室ログの完全初期化
@@ -400,18 +442,21 @@
             蓄積されたすべての入退室ログを削除します（利用者マスターデータは残ります）。
           </p>
           <button 
+            type="button"
             on:click={handleClearAllLogs}
-            class="w-full bg-rose-950/80 hover:bg-rose-900 border border-rose-700 text-rose-200 text-sm font-bold py-2.5 px-4 rounded-xl transition"
+            aria-label="全入退室ログ履歴を消去"
+            class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-danger-outline w-full"
           >
-            全ログ履歴を消去する
+            消去
           </button>
         </div>
       </div>
 
-      <div class="flex justify-end pt-2 border-t border-slate-800">
+      <div class="flex justify-end pt-3 border-t border-slate-800">
         <button 
+          type="button"
           on:click={onClose}
-          class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold px-5 py-2 rounded-xl text-sm transition"
+          class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-outline"
         >
           閉じる
         </button>

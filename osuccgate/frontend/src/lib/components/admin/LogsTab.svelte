@@ -184,13 +184,16 @@
       </div>
 
       <button 
+        type="button"
         on:click={exportLogsCSV}
-        class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-xs flex items-center justify-center gap-1.5"
+        aria-label="絞り込み結果をCSV出力"
+        title="絞り込み結果をCSV出力"
+        class="dads-btn dads-btn-outline dads-btn-sm"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
         </svg>
-        CSV出力
+        <span>出力</span>
       </button>
     </div>
   </div>
@@ -233,14 +236,16 @@
 
       <div class="lg:col-span-2 flex items-center gap-2">
         <button 
+          type="button"
           on:click={() => setLogPage(1)}
-          class="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-xs"
+          class="dads-btn dads-btn-primary dads-btn-sm flex-1"
         >
           検索
         </button>
         <button 
+          type="button"
           on:click={clearLogFilters}
-          class="px-3 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition"
+          class="dads-btn dads-btn-neutral dads-btn-sm"
         >
           クリア
         </button>
@@ -376,11 +381,13 @@
                       </span>
                     {:else}
                       <button
+                        type="button"
                         on:click={() => onRenewalUser(log)}
-                        class="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[11px] font-bold shadow-xs transition"
+                        aria-label="前年度の登録情報を引き継いで今年度登録を更新"
                         title="前年度の登録情報を引き継いで今年度登録を更新"
+                        class="dads-btn dads-btn-warning dads-btn-xs"
                       >
-                        <span>🔄</span> 登録更新
+                        更新
                       </button>
                     {/if}
                   {:else if log.eventType === 'unregistered'}
@@ -390,11 +397,13 @@
                       </span>
                     {:else}
                       <button
+                        type="button"
                         on:click={() => onRegisterUnregistered(log)}
-                        class="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition"
+                        aria-label="読み取られたカードIDで新規登録"
                         title="読み取られたカードIDで新規登録"
+                        class="dads-btn dads-btn-primary dads-btn-xs"
                       >
-                        <span>＋</span> 新規登録
+                        登録
                       </button>
                     {/if}
                   {:else}
@@ -418,10 +427,12 @@
           <div class="min-w-0 max-w-full justify-self-center flex flex-wrap items-center justify-center gap-3">
             <nav aria-label="入退室履歴のページ" class="flex max-w-full flex-wrap items-center justify-center gap-1 text-xs">
               <button 
+                type="button"
                 disabled={logCurrentPage === 1}
+                aria-disabled={logCurrentPage === 1}
                 aria-label="前のページ"
                 on:click={() => setLogPage(logCurrentPage - 1)}
-                class="h-8 w-8 rounded border border-slate-300 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed"
+                class="dads-focus h-8 w-8 rounded-full border border-slate-400 hover:bg-slate-100 disabled:text-slate-300 disabled:border-slate-200 disabled:cursor-not-allowed"
               >‹</button>
 
               {#each logPageItems as item (item.key)}
@@ -429,9 +440,10 @@
                   <span aria-hidden="true" class="w-5 text-center text-slate-500">…</span>
                 {:else}
                   <button
+                    type="button"
                     aria-current={logCurrentPage === item.page ? 'page' : undefined}
                     on:click={() => setLogPage(item.page)}
-                    class="h-8 min-w-8 rounded px-1.5 font-bold {logCurrentPage === item.page ? 'bg-blue-600 text-white' : 'border border-slate-200 hover:bg-slate-50 text-slate-700'}"
+                    class="dads-focus h-8 min-w-8 rounded-full px-2 font-bold {logCurrentPage === item.page ? 'bg-[#0017C1] text-white' : 'border border-slate-300 hover:bg-slate-100 text-slate-800'}"
                   >
                     {item.page}
                   </button>
@@ -439,14 +451,16 @@
               {/each}
 
               <button 
+                type="button"
                 disabled={logCurrentPage === totalLogPages}
+                aria-disabled={logCurrentPage === totalLogPages}
                 aria-label="次のページ"
                 on:click={() => setLogPage(logCurrentPage + 1)}
-                class="h-8 w-8 rounded border border-slate-300 hover:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed"
+                class="dads-focus h-8 w-8 rounded-full border border-slate-400 hover:bg-slate-100 disabled:text-slate-300 disabled:border-slate-200 disabled:cursor-not-allowed"
               >›</button>
             </nav>
             <form class="flex items-center justify-center gap-2 text-xs" on:submit|preventDefault={() => setLogPage(logPageInput)}>
-              <label for="log-page-input" class="text-slate-600">ページへ移動</label>
+              <label for="log-page-input" class="text-slate-600">ページ</label>
               <input
                 id="log-page-input"
                 type="number"
@@ -454,10 +468,10 @@
                 max={totalLogPages}
                 bind:value={logPageInput}
                 on:change={(event) => setLogPage(event.currentTarget.value)}
-                class="h-8 w-16 rounded border border-slate-300 text-center text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                class="dads-focus h-8 w-16 rounded-lg border border-slate-400 text-center text-xs"
               />
               <span class="text-slate-500">/ {totalLogPages}</span>
-              <button type="submit" class="h-8 rounded border border-slate-300 px-2 font-semibold text-slate-700 hover:bg-slate-50">移動</button>
+              <button type="submit" class="dads-btn dads-btn-neutral dads-btn-xs">移動</button>
             </form>
           </div>
         {/if}

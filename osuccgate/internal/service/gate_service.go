@@ -508,7 +508,7 @@ func (s *GateService) ImportUsersCSV(csvData []byte, fiscalYears ...int) (int, i
 		// 0: 管理番号, 1: 登録日, 2: ID, 3: 氏名, 4: フリガナ, 5: 性別, 6: 区分コード, 7: 利用目的, 8: 連絡先
 		adminNo := getCol("admin_no", 0)
 		createdAtStr := getCol("created_at", 1)
-		studentNo := getCol("student_no", 2)
+		studentNo := db.NormalizeIdentifier(getCol("student_no", 2))
 		name := getCol("name", 3)
 		furigana := getCol("furigana", 4)
 		gender := getCol("gender", 5)

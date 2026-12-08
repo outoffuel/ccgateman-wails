@@ -137,10 +137,12 @@
     <div class="flex items-center gap-3">
       {#if currentFiscalYear && activeFiscalYear !== currentFiscalYear}
         <button
+          type="button"
           on:click={() => onSelectFiscalYear(currentFiscalYear)}
-          class="text-xs font-bold text-amber-700 hover:text-amber-900 underline"
+          aria-label={`${currentFiscalYear}年度へ戻す`}
+          class="dads-btn dads-btn-text dads-btn-xs"
         >
-          今年度（{currentFiscalYear}年度）に戻る
+          今年度へ
         </button>
       {/if}
       <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
@@ -239,18 +241,27 @@
           <div class="flex items-center gap-3">
             <h3 class="text-base font-bold text-slate-800">入退室数</h3>
             <!-- 週 / 月 / 年間 切り替えタブ -->
-            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-medium">
+            <div class="inline-flex rounded-full bg-slate-100 p-1 border border-slate-200 text-xs font-medium" role="tablist" aria-label="グラフ集計期間">
               <button 
+                type="button"
+                role="tab"
+                aria-selected={chartPeriod === 'week'}
                 on:click={() => chartPeriod = 'week'}
-                class="px-3 py-1 rounded-md transition font-bold {chartPeriod === 'week' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+                class="dads-focus px-3.5 py-1.5 rounded-full transition font-bold {chartPeriod === 'week' ? 'bg-[#0017C1] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}"
               >週</button>
               <button 
+                type="button"
+                role="tab"
+                aria-selected={chartPeriod === 'month'}
                 on:click={() => chartPeriod = 'month'}
-                class="px-3 py-1 rounded-md transition font-bold {chartPeriod === 'month' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+                class="dads-focus px-3.5 py-1.5 rounded-full transition font-bold {chartPeriod === 'month' ? 'bg-[#0017C1] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}"
               >月</button>
               <button 
+                type="button"
+                role="tab"
+                aria-selected={chartPeriod === 'year'}
                 on:click={() => chartPeriod = 'year'}
-                class="px-3 py-1 rounded-md transition font-bold {chartPeriod === 'year' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+                class="dads-focus px-3.5 py-1.5 rounded-full transition font-bold {chartPeriod === 'year' ? 'bg-[#0017C1] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}"
               >年間</button>
             </div>
           </div>
@@ -353,10 +364,12 @@
           ※表示期間: {chartPeriod === 'week' ? '週（直近7日間・日別実数）' : (chartPeriod === 'month' ? '月（直近4週間・週別実数）' : `${activeFiscalYear}年度（4月〜翌3月・月別実数）`)}
         </span>
         <button 
+          type="button"
           on:click={onNavigateToLogs}
-          class="text-blue-600 hover:text-blue-800 font-bold hover:underline"
+          aria-label="入退室履歴の詳細を開く"
+          class="dads-btn dads-btn-text dads-btn-xs"
         >
-          詳細ログを見る →
+          詳細
         </button>
       </div>
     </div>
@@ -366,8 +379,13 @@
       <div>
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
           <h3 class="text-base font-bold text-slate-800">最近の入退室履歴</h3>
-          <button on:click={onNavigateToLogs} class="text-xs text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1">
-            すべて見る
+          <button
+            type="button"
+            on:click={onNavigateToLogs}
+            aria-label="すべての入退室履歴を表示"
+            class="dads-btn dads-btn-text dads-btn-xs"
+          >
+            <span>一覧</span>
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
             </svg>
@@ -404,11 +422,13 @@
                             {log.typeLabel}
                           </span>
                           <button
+                            type="button"
                             on:click={() => onRenewalUser(log)}
-                            class="px-2 py-0.5 bg-amber-500 hover:bg-amber-600 text-white rounded text-[10px] font-bold transition shadow-2xs"
+                            aria-label="前年度データを引き継いで今年度登録を更新"
                             title="前年度データを引き継いで今年度更新"
+                            class="dads-btn dads-btn-warning dads-btn-xs"
                           >
-                            🔄 更新
+                            更新
                           </button>
                         </div>
                       {/if}
@@ -423,11 +443,13 @@
                             {log.typeLabel}
                           </span>
                           <button
+                            type="button"
                             on:click={() => onRegisterUnregistered(log)}
-                            class="px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold transition shadow-2xs"
+                            aria-label="カードIDで新規登録"
                             title="カードIDで新規登録"
+                            class="dads-btn dads-btn-primary dads-btn-xs"
                           >
-                            ＋ 登録
+                            登録
                           </button>
                         </div>
                       {/if}
@@ -445,8 +467,13 @@
       </div>
 
       <div class="pt-3 border-t border-slate-100 text-center">
-        <button on:click={onNavigateToLogs} class="text-xs text-slate-500 hover:text-blue-600 font-semibold">
-          すべての入退室履歴を確認する →
+        <button
+          type="button"
+          on:click={onNavigateToLogs}
+          aria-label="すべての入退室履歴を確認する"
+          class="dads-btn dads-btn-outline dads-btn-xs"
+        >
+          履歴を開く
         </button>
       </div>
     </div>

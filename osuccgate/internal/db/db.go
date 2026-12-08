@@ -46,6 +46,29 @@ func CurrentFiscalYear() int {
 	return GetFiscalYear(time.Now())
 }
 
+// NormalizeIdentifier 学籍番号・カードID等の識別子を正規化する（全角英数字を半角化し、アルファベットを必ず大文字へ変換）
+func NormalizeIdentifier(s string) string {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(trimmed))
+	for _, r := range trimmed {
+		switch {
+		case r >= '０' && r <= '９':
+			b.WriteRune(r - '０' + '0')
+		case r >= 'Ａ' && r <= 'Ｚ':
+			b.WriteRune(r - 'Ａ' + 'A')
+		case r >= 'ａ' && r <= 'ｚ':
+			b.WriteRune(r - 'ａ' + 'A')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return strings.ToUpper(b.String())
+}
+
 // AccessLog 入退室ログ
 type AccessLog struct {
 	ID             int64     `json:"id"`
@@ -316,8 +339,9 @@ func (m *DBManager) GetUser(identifier string, fiscalYears ...int) (*RegisteredU
 		fy = fiscalYears[0]
 	}
 
-	query := `SELECT card_id, fiscal_year, name, furigana, gender, role_name, role_code, student_no, admin_no, purpose, contact, created_at, updated_at FROM registered_users WHERE fiscal_year = ? AND (card_id = ? OR (student_no != '' AND student_no = ?)) LIMIT 1`
-	row := m.db.QueryRow(query, fy, identifier, identifier)
+	normID := NormalizeIdentifier(identifier)
+	query := `SELECT card_id, fiscal_year, name, furigana, gender, role_name, role_code, student_no, admin_no, purpose, contact, created_at, updated_at FROM registered_users WHERE fiscal_year = ? AND (UPPER(card_id) = ? OR (student_no != '' AND UPPER(student_no) = ?)) LIMIT 1`
+	row := m.db.QueryRow(query, fy, normID, normID)
 
 	var u RegisteredUser
 	var createdAtStr, updatedAtStr string
@@ -344,14 +368,15 @@ func (m *DBManager) FindUserInAnyFiscalYear(identifier string) (*RegisteredUser,
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
+	normID := NormalizeIdentifier(identifier)
 	query := `
 	SELECT card_id, fiscal_year, name, furigana, gender, role_name, role_code, student_no, admin_no, purpose, contact, created_at, updated_at 
 	FROM registered_users 
-	WHERE card_id = ? OR (student_no != '' AND student_no = ?)
+	WHERE UPPER(card_id) = ? OR (student_no != '' AND UPPER(student_no) = ?)
 	ORDER BY fiscal_year DESC, updated_at DESC
 	LIMIT 1
 	`
-	row := m.db.QueryRow(query, identifier, identifier)
+	row := m.db.QueryRow(query, normID, normID)
 
 	var u RegisteredUser
 	var createdAtStr, updatedAtStr string
@@ -490,6 +515,8 @@ func (m *DBManager) UpsertUser(u *RegisteredUser) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	u.StudentNo = NormalizeIdentifier(u.StudentNo)
+	u.CardID = NormalizeIdentifier(u.CardID)
 	if u.CardID == "" {
 		u.CardID = u.StudentNo
 	}
@@ -536,7 +563,7 @@ func (m *DBManager) UpsertUser(u *RegisteredUser) error {
 		role_code = ?,
 		student_no = ?,
 		purpose = CASE WHEN purpose = '' THEN ? ELSE purpose END
-	WHERE card_id = ? OR (student_no != '' AND student_no = ?)
+	WHERE UPPER(card_id) = ? OR (student_no != '' AND UPPER(student_no) = ?)
 	`
 	_, _ = m.db.Exec(updateLogsQuery, u.Name, u.RoleName, u.RoleCode, u.StudentNo, u.Purpose, u.CardID, u.StudentNo)
 
@@ -582,9 +609,10 @@ func (m *DBManager) ImportUsers(users []RegisteredUser, fiscalYears ...int) (int
 	now := time.Now()
 	count := 0
 	for _, u := range users {
-		cardID := u.CardID
+		studentNo := NormalizeIdentifier(u.StudentNo)
+		cardID := NormalizeIdentifier(u.CardID)
 		if cardID == "" {
-			cardID = u.StudentNo
+			cardID = studentNo
 		}
 		if cardID == "" {
 			continue
@@ -601,7 +629,7 @@ func (m *DBManager) ImportUsers(users []RegisteredUser, fiscalYears ...int) (int
 		if updatedAt.IsZero() {
 			updatedAt = now
 		}
-		_, err := stmt.Exec(cardID, fy, u.Name, u.Furigana, u.Gender, u.RoleName, u.RoleCode, u.StudentNo, u.AdminNo, u.Purpose, u.Contact, createdAt.Format(time.RFC3339), updatedAt.Format(time.RFC3339))
+		_, err := stmt.Exec(cardID, fy, u.Name, u.Furigana, u.Gender, u.RoleName, u.RoleCode, studentNo, u.AdminNo, u.Purpose, u.Contact, createdAt.Format(time.RFC3339), updatedAt.Format(time.RFC3339))
 		if err != nil {
 			return count, err
 		}
@@ -621,17 +649,18 @@ func (m *DBManager) ImportUsers(users []RegisteredUser, fiscalYears ...int) (int
 		role_code = ?,
 		student_no = ?,
 		purpose = CASE WHEN purpose = '' THEN ? ELSE purpose END
-	WHERE (card_id = ? OR (student_no != '' AND student_no = ?))
+	WHERE (UPPER(card_id) = ? OR (student_no != '' AND UPPER(student_no) = ?))
 	  AND (user_name = '' OR user_name = '未登録' OR role_name = '' OR role_name = '未登録')
 	`)
 	if err == nil {
 		defer updateStmt.Close()
 		for _, u := range users {
-			cardID := u.CardID
+			studentNo := NormalizeIdentifier(u.StudentNo)
+			cardID := NormalizeIdentifier(u.CardID)
 			if cardID == "" {
-				cardID = u.StudentNo
+				cardID = studentNo
 			}
-			_, _ = updateStmt.Exec(u.Name, u.RoleName, u.RoleCode, u.StudentNo, u.Purpose, cardID, u.StudentNo)
+			_, _ = updateStmt.Exec(u.Name, u.RoleName, u.RoleCode, studentNo, u.Purpose, cardID, studentNo)
 		}
 	}
 
@@ -694,7 +723,8 @@ func (m *DBManager) DeleteUser(cardID string, fiscalYears ...int) error {
 		fy = fiscalYears[0]
 	}
 
-	_, err := m.db.Exec("DELETE FROM registered_users WHERE (card_id = ? OR student_no = ?) AND fiscal_year = ?", cardID, cardID, fy)
+	normID := NormalizeIdentifier(cardID)
+	_, err := m.db.Exec("DELETE FROM registered_users WHERE (UPPER(card_id) = ? OR UPPER(student_no) = ?) AND fiscal_year = ?", normID, normID, fy)
 	return err
 }
 

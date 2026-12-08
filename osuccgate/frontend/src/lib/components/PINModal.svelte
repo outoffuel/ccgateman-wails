@@ -91,7 +91,7 @@
       <button 
         type="button" 
         on:click={onCancel}
-        class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-3 px-4 rounded-xl text-sm transition"
+        class="dads-btn dads-btn-dark dads-btn-dark-outline w-full"
       >
         キャンセル
       </button>
@@ -99,7 +99,8 @@
         type="button" 
         on:click={handleSubmit}
         disabled={isChecking}
-        class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded-xl text-sm transition shadow-lg shadow-blue-600/30 disabled:opacity-50"
+        aria-disabled={isChecking}
+        class="dads-btn dads-btn-dark dads-btn-dark-primary w-full"
       >
         {isChecking ? '確認中...' : '認証'}
       </button>

@@ -316,8 +316,9 @@
     <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
       <!-- 1. ダッシュボード -->
       <button 
+        type="button"
         on:click={() => activeTab = 'dashboard'}
-        class="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-all duration-150 {activeTab === 'dashboard' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-800'}"
+        class="dads-focus-dark w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-full transition-all duration-150 {activeTab === 'dashboard' ? 'bg-[#264AF4] text-white shadow-sm' : 'text-slate-300 hover:text-white hover:bg-slate-800'}"
       >
         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
@@ -327,8 +328,9 @@
 
       <!-- 2. 入退室履歴 -->
       <button 
+        type="button"
         on:click={() => activeTab = 'logs'}
-        class="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-all duration-150 {activeTab === 'logs' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-800'}"
+        class="dads-focus-dark w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-full transition-all duration-150 {activeTab === 'logs' ? 'bg-[#264AF4] text-white shadow-sm' : 'text-slate-300 hover:text-white hover:bg-slate-800'}"
       >
         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -338,8 +340,9 @@
 
       <!-- 3. 在室中メンバー -->
       <button 
+        type="button"
         on:click={() => activeTab = 'inside'}
-        class="w-full flex items-center justify-between px-4 py-3 text-sm font-medium rounded-xl transition-all duration-150 {activeTab === 'inside' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-800'}"
+        class="dads-focus-dark w-full flex items-center justify-between px-4 py-3 text-sm font-medium rounded-full transition-all duration-150 {activeTab === 'inside' ? 'bg-[#264AF4] text-white shadow-sm' : 'text-slate-300 hover:text-white hover:bg-slate-800'}"
       >
         <div class="flex items-center gap-3">
           <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -348,7 +351,7 @@
           <span>在室中メンバー</span>
         </div>
         {#if currentInsideNum > 0}
-          <span class="px-2 py-0.5 text-xs font-bold rounded-full {activeTab === 'inside' ? 'bg-white text-blue-600' : 'bg-emerald-500 text-white'}">
+          <span class="px-2 py-0.5 text-xs font-bold rounded-full {activeTab === 'inside' ? 'bg-white text-[#0017C1]' : 'bg-emerald-500 text-white'}">
             {currentInsideNum}
           </span>
         {/if}
@@ -356,8 +359,9 @@
 
       <!-- 4. ユーザー管理 (利用者マスター) -->
       <button 
+        type="button"
         on:click={() => activeTab = 'users'}
-        class="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-all duration-150 {activeTab === 'users' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-800'}"
+        class="dads-focus-dark w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-full transition-all duration-150 {activeTab === 'users' ? 'bg-[#264AF4] text-white shadow-sm' : 'text-slate-300 hover:text-white hover:bg-slate-800'}"
       >
         <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
@@ -365,27 +369,31 @@
         <span>ユーザー管理</span>
       </button>
 
-      <!-- 高度な操作 / キオスク復帰 -->
-      <div class="pt-4 mt-4 border-t border-slate-800/80 space-y-1">
+      <!-- 高度な操作 / キオスク復帰 (DADS × MD3: 簡潔な操作名) -->
+      <div class="pt-4 mt-4 border-t border-slate-800/80 space-y-2">
         <button 
+          type="button"
           on:click={() => isAdvancedOpen = true}
-          class="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition"
+          aria-label="高度な操作・CSV入出力を開く"
+          class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-outline w-full justify-start"
         >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
           </svg>
-          <span>高度な操作 / CSV</span>
+          <span>管理メニュー</span>
         </button>
 
         <button 
+          type="button"
           on:click={onBackToKiosk}
-          class="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-semibold rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition"
+          aria-label="キオスク打刻画面へ戻る"
+          class="dads-btn dads-btn-dark dads-btn-sm w-full justify-start text-slate-300 hover:text-white hover:bg-slate-800 border-2 border-transparent"
         >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 17l-5-5m0 0l5-5m-5 5h12"/>
           </svg>
-          <span>キオスク画面に戻る</span>
+          <span>戻る</span>
         </button>
       </div>
     </nav>
@@ -416,11 +424,16 @@
       <!-- 右側：全画面切替 & 管理者表示 -->
       <div class="flex items-center gap-4">
         <button 
+          type="button"
           on:click={async () => { await ToggleFullscreen(); }}
-          class="text-xs text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition font-medium"
-          title="フルスクリーン切り替え (05prompt)"
+          aria-label="フルスクリーン表示を切り替え"
+          title="フルスクリーン表示を切り替え"
+          class="dads-btn dads-btn-neutral dads-btn-sm"
         >
-          全画面切替
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+          </svg>
+          <span>全画面</span>
         </button>
 
         <div class="flex items-center gap-3 pl-2 border-l border-slate-200">
