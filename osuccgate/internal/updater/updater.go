@@ -48,10 +48,11 @@ type githubRelease struct {
 
 // Updater 自動更新管理
 type Updater struct {
-	CurrentVersion string
-	Owner          string
-	Repo           string
-	httpClient     *http.Client
+	CurrentVersion  string
+	Owner           string
+	Repo            string
+	httpClient      *http.Client
+	OnBeforeRestart func()
 }
 
 // NewUpdater インスタンス作成
@@ -243,9 +244,14 @@ func (u *Updater) ApplyUpdate(ctx context.Context, info *ReleaseInfo) error {
 	}
 	_ = os.Chmod(execPath, 0755)
 
-	log.Printf("[Updater] Update applied successfully. Restarting process...")
+	log.Printf("[Updater] Update applied successfully. Preparing clean restart...")
 
-	// 5. 新プロセスの起動
+	// 5. 新プロセス起動前にポート8080等の占有リソースを解放 (ポート競合によるHTTPサーバ停止防止)
+	if u.OnBeforeRestart != nil {
+		u.OnBeforeRestart()
+	}
+
+	// 6. 新プロセスの起動
 	cmd := exec.Command(execPath, os.Args[1:]...)
 	cmd.Dir = execDir
 	cmd.Env = os.Environ()

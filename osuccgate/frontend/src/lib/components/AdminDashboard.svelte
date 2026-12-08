@@ -64,6 +64,8 @@
   let isLoading = false;
   let pendingForceReload = false;
   let lastLoadedTab = null;
+  let connectionError = '';
+  let consecutiveFailures = 0;
 
   // ユーザーモーダル制御
   let isUserModalOpen = false;
@@ -86,15 +88,29 @@
     const targetFY = selectedFiscalYear;
 
     try {
+      let anySuccess = false;
+      let lastErrorMsg = '';
+      const track = (promise, label) =>
+        promise
+          .then((res) => {
+            anySuccess = true;
+            return res;
+          })
+          .catch((e) => {
+            console.warn(`${label} error:`, e);
+            lastErrorMsg = e?.message || '通信エラー';
+            return null;
+          });
+
       // 初回またはタブ切り替え、明示的更新時は全データ取得
       if (forceAll || lastLoadedTab !== activeTab) {
         const [s, l, u, i, m, years] = await Promise.all([
-          GetDashboardStats(targetFY).catch(e => { console.warn('GetDashboardStats error:', e); return null; }),
-          GetRecentLogs(500, targetFY).catch(e => { console.warn('GetRecentLogs error:', e); return null; }),
-          GetAllUsers(targetFY).catch(e => { console.warn('GetAllUsers error:', e); return null; }),
-          GetCurrentInsideUsers().catch(e => { console.warn('GetCurrentInsideUsers error:', e); return null; }),
-          GetMonthlyStats(targetFY).catch(e => { console.warn('GetMonthlyStats error:', e); return null; }),
-          GetAvailableFiscalYears().catch(e => { console.warn('GetAvailableFiscalYears error:', e); return [targetFY]; })
+          track(GetDashboardStats(targetFY), 'GetDashboardStats'),
+          track(GetRecentLogs(500, targetFY), 'GetRecentLogs'),
+          track(GetAllUsers(targetFY), 'GetAllUsers'),
+          track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers'),
+          track(GetMonthlyStats(targetFY), 'GetMonthlyStats'),
+          track(GetAvailableFiscalYears(), 'GetAvailableFiscalYears')
         ]);
 
         if (s) stats = s;
@@ -105,17 +121,24 @@
         if (years && years.length > 0) {
           availableFiscalYears = years;
         }
-        lastLoadedTab = activeTab;
+        if (anySuccess) {
+          lastLoadedTab = activeTab;
+          consecutiveFailures = 0;
+          connectionError = '';
+        } else {
+          consecutiveFailures += 1;
+          connectionError = lastErrorMsg || 'サーバーに接続できません';
+        }
         return;
       }
 
       // 5秒ごとの定期ポーリングではアクティブタブに必要なデータのみ最小限に取得
       if (activeTab === 'dashboard') {
         const [s, l, i, m] = await Promise.all([
-          GetDashboardStats(targetFY).catch(e => { console.warn(e); return null; }),
-          GetRecentLogs(500, targetFY).catch(e => { console.warn(e); return null; }),
-          GetCurrentInsideUsers().catch(e => { console.warn(e); return null; }),
-          GetMonthlyStats(targetFY).catch(e => { console.warn(e); return null; })
+          track(GetDashboardStats(targetFY), 'GetDashboardStats'),
+          track(GetRecentLogs(500, targetFY), 'GetRecentLogs'),
+          track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers'),
+          track(GetMonthlyStats(targetFY), 'GetMonthlyStats')
         ]);
         if (s) stats = s;
         if (l) logs = l;
@@ -123,24 +146,36 @@
         if (m?.rows) monthlyStatsRows = m.rows;
       } else if (activeTab === 'logs') {
         const [l, i] = await Promise.all([
-          GetRecentLogs(500, targetFY).catch(e => { console.warn(e); return null; }),
-          GetCurrentInsideUsers().catch(e => { console.warn(e); return null; })
+          track(GetRecentLogs(500, targetFY), 'GetRecentLogs'),
+          track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers')
         ]);
         if (l) logs = l;
         if (i) insideUsers = i;
       } else if (activeTab === 'inside') {
-        const i = await GetCurrentInsideUsers().catch(e => { console.warn(e); return null; });
+        const i = await track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers');
         if (i) insideUsers = i;
       } else if (activeTab === 'users') {
         const [u, i] = await Promise.all([
-          GetAllUsers(targetFY).catch(e => { console.warn(e); return null; }),
-          GetCurrentInsideUsers().catch(e => { console.warn(e); return null; })
+          track(GetAllUsers(targetFY), 'GetAllUsers'),
+          track(GetCurrentInsideUsers(), 'GetCurrentInsideUsers')
         ]);
         if (u) users = u;
         if (i) insideUsers = i;
       }
+
+      if (anySuccess) {
+        consecutiveFailures = 0;
+        connectionError = '';
+      } else {
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= 2) {
+          connectionError = lastErrorMsg || 'サーバーに接続できません';
+        }
+      }
     } catch (e) {
       console.error('Failed to load DB data:', e);
+      consecutiveFailures += 1;
+      connectionError = e?.message || 'サーバーに接続できません';
     } finally {
       isLoading = false;
       if (pendingForceReload) {
@@ -153,6 +188,12 @@
   // タブ切り替え時にオンデマンドでデータ取得
   $: if (activeTab && mounted) {
     loadData();
+  }
+
+  function handleVisibilityChange() {
+    if (typeof document !== 'undefined' && !document.hidden && mounted) {
+      loadData(false);
+    }
   }
 
   onMount(async () => {
@@ -169,11 +210,20 @@
     }
     mounted = true;
     await loadData(true);
-    refreshTimer = setInterval(() => loadData(false), 5000);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    refreshTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      loadData(false);
+    }, 5000);
   });
 
   onDestroy(() => {
     if (refreshTimer) clearInterval(refreshTimer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
   });
 
   // ダッシュボード・履歴タブ用の成形済みログ
@@ -462,6 +512,22 @@
 
     <!-- メインスクロール領域 (GPU合成とスクロール最適化) -->
     <main class="flex-1 overflow-y-auto p-8 space-y-6 [will-change:scroll-position]">
+      {#if connectionError}
+        <div role="alert" class="px-5 py-3 rounded-2xl bg-m3-error-container text-m3-on-error-container text-xs flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <span class="font-bold">接続エラー:</span>
+            <span>{connectionError}（自動再接続を試行しています）</span>
+          </div>
+          <button
+            type="button"
+            on:click={() => loadData(true)}
+            aria-label="サーバーへ再接続して再読み込み"
+            class="m3-btn-outlined dads-target-xs"
+          >
+            再接続
+          </button>
+        </div>
+      {/if}
       {#if activeTab === 'dashboard'}
         <DashboardTab 
           {stats}
@@ -517,11 +583,19 @@
     onSave={handleSaveUser}
   />
 
-  <!-- 高度な操作モーダル -->
+  <!-- 管理メニューモーダル -->
   {#if isAdvancedOpen}
-    <AdvancedOpsModal 
+    <AdvancedOpsModal
+      {selectedFiscalYear}
+      {availableFiscalYears}
+      {currentFiscalYear}
       onClose={() => { isAdvancedOpen = false; }}
       onRefresh={() => loadData(true)}
+      onEditUser={(sampleUser) => {
+        const matched = (users || []).find((u) => u.cardId === sampleUser.cardId) || sampleUser;
+        isAdvancedOpen = false;
+        handleOpenEditUser(matched);
+      }}
     />
   {/if}
 

@@ -3,21 +3,29 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"osuccgate/internal/db"
 	"osuccgate/internal/service"
 	"osuccgate/internal/updater"
+	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 type HTTPServer struct {
+	mu          sync.Mutex
 	server      *http.Server
+	cancel      context.CancelFunc
+	startedAt   time.Time
+	spaHandler  http.Handler
 	dbManager   *db.DBManager
 	gateService *service.GateService
 	updater     *updater.Updater
@@ -49,6 +57,39 @@ func NewHTTPServer(dbMgr *db.DBManager, gateSvc *service.GateService, port int, 
 }
 
 func (s *HTTPServer) Start() {
+	s.mu.Lock()
+	if s.cancel != nil {
+		s.mu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	s.startedAt = time.Now()
+
+	if s.webAssets != nil {
+		if distFS, err := fs.Sub(s.webAssets, "frontend/dist"); err == nil {
+			s.spaHandler = http.FileServer(http.FS(distFS))
+		}
+	}
+
+	mux := s.buildMux()
+	addr := fmt.Sprintf(":%d", s.port)
+	s.server = &http.Server{
+		Addr:              addr,
+		Handler:           s.withRecover(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+	srv := s.server
+	s.mu.Unlock()
+
+	go s.serveLoop(ctx, srv, addr)
+}
+
+func (s *HTTPServer) buildMux() *http.ServeMux {
 	mux := http.NewServeMux()
 
 	handleWithCORS := func(pattern string, handler http.HandlerFunc) {
@@ -65,6 +106,7 @@ func (s *HTTPServer) Start() {
 	}
 
 	// APIルート
+	handleWithCORS("/api/health", s.handleHealth)
 	handleWithCORS("/api/auth/verify", s.handleVerifyPIN)
 	handleWithCORS("/api/fiscal-years", s.handleGetFiscalYears)
 	handleWithCORS("/api/stats", s.handleGetStats)
@@ -82,31 +124,107 @@ func (s *HTTPServer) Start() {
 	handleWithCORS("/api/system/update-status", s.handleGetVersion)
 	handleWithCORS("/api/system/check-update", s.handleCheckUpdate)
 	handleWithCORS("/api/system/apply-update", s.handleApplyUpdate)
+	handleWithCORS("/api/ledger/diagnose", s.handleDiagnoseLedger)
+	handleWithCORS("/api/ledger/audit", s.handleSaveLedgerAudit)
+	handleWithCORS("/api/ledger/compact/preview", s.handlePreviewCompactAdminNos)
+	handleWithCORS("/api/ledger/compact/apply", s.handleApplyCompactAdminNos)
+	handleWithCORS("/api/ledger/compact/undo", s.handleUndoCompactAdminNos)
 
 	// Web管理者画面 SPA
 	mux.HandleFunc("/", s.handleWebAdminSPA)
+	return mux
+}
 
-	s.server = &http.Server{
-		Addr:         fmt.Sprintf(":%d", s.port),
-		Handler:      mux,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 30 * time.Second,
-	}
+func (s *HTTPServer) withRecover(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[HTTP Server] Panic recovered on %s %s: %v\n%s", r.Method, r.URL.Path, rec, string(debug.Stack()))
+				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
 
-	go func() {
-		log.Printf("[HTTP Server] Admin Web Server running on http://0.0.0.0:%d", s.port)
-		if err := s.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Printf("[HTTP Server] Error: %v", err)
+// serveLoop ポート競合（自動更新直後の再起動等）や一時的なエラー時に自動でリトライし、HTTPサーバの永久停止を防ぐ
+func (s *HTTPServer) serveLoop(ctx context.Context, srv *http.Server, addr string) {
+	backoff := 1 * time.Second
+	const maxBackoff = 5 * time.Second
+
+	for {
+		if ctx.Err() != nil {
+			return
 		}
-	}()
+
+		lc := net.ListenConfig{KeepAlive: 30 * time.Second}
+		ln, err := lc.Listen(ctx, "tcp", addr)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			log.Printf("[HTTP Server] Listen failed on %s: %v (retrying in %v)", addr, err, backoff)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(backoff):
+			}
+			if backoff < maxBackoff {
+				backoff += time.Second
+			}
+			continue
+		}
+
+		backoff = 1 * time.Second
+		log.Printf("[HTTP Server] Admin Web Server running on http://0.0.0.0:%d", s.port)
+
+		err = srv.Serve(ln)
+		if ctx.Err() != nil || errors.Is(err, http.ErrServerClosed) {
+			return
+		}
+		if err != nil {
+			log.Printf("[HTTP Server] Serve exited unexpectedly: %v (restarting in %v)", err, backoff)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(backoff):
+			}
+		}
+	}
 }
 
 func (s *HTTPServer) Stop() {
-	if s.server != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_ = s.server.Shutdown(ctx)
+	s.mu.Lock()
+	cancel := s.cancel
+	srv := s.server
+	s.cancel = nil
+	s.server = nil
+	s.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
 	}
+	if srv != nil {
+		ctx, shutdownCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer shutdownCancel()
+		_ = srv.Shutdown(ctx)
+	}
+}
+
+func (s *HTTPServer) handleHealth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	uptimeSec := int64(0)
+	if !s.startedAt.IsZero() {
+		uptimeSec = int64(time.Since(s.startedAt).Seconds())
+	}
+	s.jsonResponse(w, http.StatusOK, map[string]interface{}{
+		"status":    "ok",
+		"version":   s.appVersion,
+		"uptimeSec": uptimeSec,
+	})
 }
 
 func (s *HTTPServer) checkPIN(r *http.Request) bool {
@@ -463,6 +581,14 @@ func (s *HTTPServer) jsonResponse(w http.ResponseWriter, status int, data interf
 }
 
 func (s *HTTPServer) handleWebAdminSPA(w http.ResponseWriter, r *http.Request) {
+	if s.spaHandler != nil {
+		s.spaHandler.ServeHTTP(w, r)
+		return
+	}
+	if s.webAssets == nil {
+		http.Error(w, "Admin frontend is unavailable", http.StatusInternalServerError)
+		return
+	}
 	distFS, err := fs.Sub(s.webAssets, "frontend/dist")
 	if err != nil {
 		http.Error(w, "Admin frontend is unavailable", http.StatusInternalServerError)
@@ -546,4 +672,112 @@ func (s *HTTPServer) handleApplyUpdate(w http.ResponseWriter, r *http.Request) {
 			log.Printf("[HTTP Server] Error applying update: %v", err)
 		}
 	}()
+}
+
+func (s *HTTPServer) handleDiagnoseLedger(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.checkPIN(r) {
+		http.Error(w, "Unauthorized PIN", http.StatusUnauthorized)
+		return
+	}
+	fy, _ := strconv.Atoi(r.URL.Query().Get("fiscalYear"))
+	maxNormalNo, _ := strconv.Atoi(r.URL.Query().Get("maxNormalNo"))
+	diag, err := s.dbManager.DiagnoseLedger(fy, maxNormalNo)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.jsonResponse(w, http.StatusOK, diag)
+}
+
+func (s *HTTPServer) handleSaveLedgerAudit(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.checkPIN(r) {
+		http.Error(w, "Unauthorized PIN", http.StatusUnauthorized)
+		return
+	}
+	var req db.LedgerAuditRecord
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	saved, err := s.dbManager.SaveLedgerAudit(&req)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.jsonResponse(w, http.StatusOK, saved)
+}
+
+func (s *HTTPServer) handlePreviewCompactAdminNos(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.checkPIN(r) {
+		http.Error(w, "Unauthorized PIN", http.StatusUnauthorized)
+		return
+	}
+	fy, _ := strconv.Atoi(r.URL.Query().Get("fiscalYear"))
+	startNo, _ := strconv.Atoi(r.URL.Query().Get("startNo"))
+	maxBound, _ := strconv.Atoi(r.URL.Query().Get("maxBound"))
+	preview, err := s.dbManager.PreviewCompactAdminNos(fy, startNo, maxBound)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.jsonResponse(w, http.StatusOK, preview)
+}
+
+func (s *HTTPServer) handleApplyCompactAdminNos(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.checkPIN(r) {
+		http.Error(w, "Unauthorized PIN", http.StatusUnauthorized)
+		return
+	}
+	var body struct {
+		FiscalYear int `json:"fiscalYear"`
+		StartNo    int `json:"startNo"`
+		MaxBound   int `json:"maxBound"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	res, err := s.dbManager.ApplyCompactAdminNos(body.FiscalYear, body.StartNo, body.MaxBound)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.jsonResponse(w, http.StatusOK, res)
+}
+
+func (s *HTTPServer) handleUndoCompactAdminNos(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.checkPIN(r) {
+		http.Error(w, "Unauthorized PIN", http.StatusUnauthorized)
+		return
+	}
+	var body struct {
+		FiscalYear int `json:"fiscalYear"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	res, err := s.dbManager.UndoLastCompactAdminNos(body.FiscalYear)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.jsonResponse(w, http.StatusOK, res)
 }

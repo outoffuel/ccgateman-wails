@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { normalizeIdentifierInput } from '../utils/format.js';
+  import LedgerAuditPanel from './admin/LedgerAuditPanel.svelte';
   import { 
     DeleteUser, 
     ClearAllLogs, 
@@ -13,11 +14,16 @@
     ApplyUpdate
   } from '../adminApi.js';
 
+  export let selectedFiscalYear = new Date().getFullYear();
+  export let availableFiscalYears = [new Date().getFullYear()];
+  export let currentFiscalYear = new Date().getFullYear();
   export let onClose = () => {};
   export let onRefresh = () => {};
+  export let onEditUser = () => {};
 
   let isConfirmed = false; // 「継続」を押したか
-  let exportYear = new Date().getFullYear();
+  let activeSection = 'audit'; // 'audit' | 'system'
+  let exportYear = selectedFiscalYear || new Date().getFullYear();
   let deleteCardId = '';
   let statusMessage = '';
   let isError = false;
@@ -208,7 +214,7 @@
 >
   <!-- M3 Dialog Container (rounded-[28px]) -->
   <div 
-    class="bg-m3-surface-container-lowest border border-m3-outline-variant rounded-[28px] p-7 max-w-xl w-full shadow-m3-3"
+    class="bg-m3-surface-container-lowest border border-m3-outline-variant rounded-[28px] p-7 w-full shadow-m3-3 {isConfirmed ? 'max-w-3xl' : 'max-w-xl'}"
     on:click|stopPropagation
   >
     <!-- ヘッダー -->
@@ -218,8 +224,8 @@
           ⚠️
         </div>
         <div>
-          <h3 class="text-lg font-bold text-m3-on-surface">高度な操作</h3>
-          <p class="text-xs text-m3-on-surface-variant font-medium">システム設定・CSV移行・ログ管理・破壊的操作</p>
+          <h3 class="text-lg font-bold text-m3-on-surface">管理メニュー</h3>
+          <p class="text-xs text-m3-on-surface-variant font-medium">台帳照合・番号整理・システム設定・CSV移行・ログ管理</p>
         </div>
       </div>
       <button
@@ -241,7 +247,7 @@
           【重要】システムの管理者及びリーダーに了承を得て操作を行ってください。
         </p>
         <p class="text-m3-on-error-container/80 text-xs leading-relaxed">
-          このメニューでは登録データの削除、ログの完全消去、手動一斉強制退室、および年度別アーカイブの書き出しを実行できます。誤った操作によるデータ消失にご注意ください。
+          このメニューでは紙台帳との照合・登録番号の部分前詰め（Undo対応）、登録データの削除、ログの完全消去、手動一斉強制退室、および年度別アーカイブの書き出しを実行できます。誤った操作によるデータ消失にご注意ください。
         </p>
       </div>
 
@@ -265,8 +271,41 @@
       </div>
 
     {:else}
+      <!-- 管理メニュー内セクション切替タブ (M3 Segmented Tabs) -->
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <div role="tablist" aria-label="管理メニュー切替" class="inline-flex flex-nowrap rounded-full border border-m3-outline/60 overflow-hidden text-xs font-bold divide-x divide-m3-outline/50 bg-m3-surface-container-lowest">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === 'audit'}
+            on:click={() => activeSection = 'audit'}
+            class="px-4 py-2 whitespace-nowrap transition-colors duration-150 dads-focus {activeSection === 'audit' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+          >
+            台帳照合・番号整理
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === 'system'}
+            on:click={() => activeSection = 'system'}
+            class="px-4 py-2 whitespace-nowrap transition-colors duration-150 dads-focus {activeSection === 'system' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+          >
+            システム・データ操作
+          </button>
+        </div>
+      </div>
+
       <!-- 操作パネル -->
-      <div class="space-y-4 mb-5 text-left max-h-[68vh] overflow-y-auto pr-1">
+      <div class="space-y-4 mb-5 text-left max-h-[64vh] overflow-y-auto pr-1">
+        {#if activeSection === 'audit'}
+          <LedgerAuditPanel
+            fiscalYear={selectedFiscalYear}
+            {availableFiscalYears}
+            {currentFiscalYear}
+            {onRefresh}
+            {onEditUser}
+          />
+        {:else}
         {#if statusMessage}
           <div class={`p-3.5 rounded-2xl text-xs font-mono whitespace-pre-line font-semibold ${isError ? 'bg-m3-error-container text-m3-on-error-container' : 'bg-m3-tertiary-container text-m3-on-tertiary-container'}`}>
             {statusMessage}
@@ -471,6 +510,7 @@
             消去
           </button>
         </div>
+        {/if}
       </div>
 
       <div class="flex justify-end pt-3 border-t border-m3-outline-variant/40">

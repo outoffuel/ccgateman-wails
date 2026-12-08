@@ -51,6 +51,26 @@ export namespace db {
 		    return a;
 		}
 	}
+	export class AdminNoChange {
+	    cardId: string;
+	    studentNo: string;
+	    name: string;
+	    oldAdminNo: string;
+	    newAdminNo: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AdminNoChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cardId = source["cardId"];
+	        this.studentNo = source["studentNo"];
+	        this.name = source["name"];
+	        this.oldAdminNo = source["oldAdminNo"];
+	        this.newAdminNo = source["newAdminNo"];
+	    }
+	}
 	export class ChartPoint {
 	    label: string;
 	    entries: number;
@@ -66,6 +86,82 @@ export namespace db {
 	        this.entries = source["entries"];
 	        this.exits = source["exits"];
 	    }
+	}
+	export class CompactionPreview {
+	    fiscalYear: number;
+	    startNo: number;
+	    maxBound: number;
+	    changes: AdminNoChange[];
+	    unchangedCount: number;
+	    resultNextNo: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CompactionPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.fiscalYear = source["fiscalYear"];
+	        this.startNo = source["startNo"];
+	        this.maxBound = source["maxBound"];
+	        this.changes = this.convertValues(source["changes"], AdminNoChange);
+	        this.unchangedCount = source["unchangedCount"];
+	        this.resultNextNo = source["resultNextNo"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CompactionResult {
+	    batchId: string;
+	    fiscalYear: number;
+	    updatedCount: number;
+	    changes: AdminNoChange[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CompactionResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.batchId = source["batchId"];
+	        this.fiscalYear = source["fiscalYear"];
+	        this.updatedCount = source["updatedCount"];
+	        this.changes = this.convertValues(source["changes"], AdminNoChange);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class DashboardStats {
 	    fiscalYear: number;
@@ -131,6 +227,158 @@ export namespace db {
 		    return a;
 		}
 	}
+	export class LedgerAuditRecord {
+	    id: number;
+	    fiscalYear: number;
+	    checkedCount: number;
+	    matchedCount: number;
+	    mismatchCount: number;
+	    mode: string;
+	    firstMismatchNo: string;
+	    note: string;
+	    createdAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerAuditRecord(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.fiscalYear = source["fiscalYear"];
+	        this.checkedCount = source["checkedCount"];
+	        this.matchedCount = source["matchedCount"];
+	        this.mismatchCount = source["mismatchCount"];
+	        this.mode = source["mode"];
+	        this.firstMismatchNo = source["firstMismatchNo"];
+	        this.note = source["note"];
+	        this.createdAt = source["createdAt"];
+	    }
+	}
+	export class UndoBatchSummary {
+	    batchId: string;
+	    fiscalYear: number;
+	    count: number;
+	    createdAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UndoBatchSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.batchId = source["batchId"];
+	        this.fiscalYear = source["fiscalYear"];
+	        this.count = source["count"];
+	        this.createdAt = source["createdAt"];
+	    }
+	}
+	export class LedgerOrderInversion {
+	    prevAdminNo: string;
+	    prevName: string;
+	    prevCreatedAt: string;
+	    currAdminNo: string;
+	    currName: string;
+	    currCreatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerOrderInversion(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.prevAdminNo = source["prevAdminNo"];
+	        this.prevName = source["prevName"];
+	        this.prevCreatedAt = source["prevCreatedAt"];
+	        this.currAdminNo = source["currAdminNo"];
+	        this.currName = source["currName"];
+	        this.currCreatedAt = source["currCreatedAt"];
+	    }
+	}
+	export class LedgerSampleUser {
+	    cardId: string;
+	    studentNo: string;
+	    name: string;
+	    furigana: string;
+	    roleName: string;
+	    adminNo: string;
+	    adminNoInt: number;
+	    createdAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerSampleUser(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cardId = source["cardId"];
+	        this.studentNo = source["studentNo"];
+	        this.name = source["name"];
+	        this.furigana = source["furigana"];
+	        this.roleName = source["roleName"];
+	        this.adminNo = source["adminNo"];
+	        this.adminNoInt = source["adminNoInt"];
+	        this.createdAt = source["createdAt"];
+	    }
+	}
+	export class LedgerDiagnosis {
+	    fiscalYear: number;
+	    totalUsers: number;
+	    numericUsers: number;
+	    normalBandMax: number;
+	    specialBandNumbers: number[];
+	    missingNumbers: number[];
+	    duplicateNumbers: string[];
+	    emptyAdminNoUsers: LedgerSampleUser[];
+	    orderInversions: LedgerOrderInversion[];
+	    orderedUsers: LedgerSampleUser[];
+	    lastAudit?: LedgerAuditRecord;
+	    daysSinceLastAudit: number;
+	    recentAudits: LedgerAuditRecord[];
+	    latestUndoBatch?: UndoBatchSummary;
+	
+	    static createFrom(source: any = {}) {
+	        return new LedgerDiagnosis(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.fiscalYear = source["fiscalYear"];
+	        this.totalUsers = source["totalUsers"];
+	        this.numericUsers = source["numericUsers"];
+	        this.normalBandMax = source["normalBandMax"];
+	        this.specialBandNumbers = source["specialBandNumbers"];
+	        this.missingNumbers = source["missingNumbers"];
+	        this.duplicateNumbers = source["duplicateNumbers"];
+	        this.emptyAdminNoUsers = this.convertValues(source["emptyAdminNoUsers"], LedgerSampleUser);
+	        this.orderInversions = this.convertValues(source["orderInversions"], LedgerOrderInversion);
+	        this.orderedUsers = this.convertValues(source["orderedUsers"], LedgerSampleUser);
+	        this.lastAudit = this.convertValues(source["lastAudit"], LedgerAuditRecord);
+	        this.daysSinceLastAudit = source["daysSinceLastAudit"];
+	        this.recentAudits = this.convertValues(source["recentAudits"], LedgerAuditRecord);
+	        this.latestUndoBatch = this.convertValues(source["latestUndoBatch"], UndoBatchSummary);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
 	export class MonthlyStatRow {
 	    yearMonth: string;
 	    roleOtherCount: number;
@@ -250,6 +498,23 @@ export namespace db {
 		    }
 		    return a;
 		}
+	}
+	
+	export class UndoCompactionResult {
+	    batchId: string;
+	    fiscalYear: number;
+	    restoredCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new UndoCompactionResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.batchId = source["batchId"];
+	        this.fiscalYear = source["fiscalYear"];
+	        this.restoredCount = source["restoredCount"];
+	    }
 	}
 	export class UserStatus {
 	    cardId: string;

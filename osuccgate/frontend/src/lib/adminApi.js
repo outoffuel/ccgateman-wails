@@ -1,8 +1,10 @@
 import {
+  ApplyCompactAdminNos as wailsApplyCompactAdminNos,
   ApplyUpdate as wailsApplyUpdate,
   CheckUpdate as wailsCheckUpdate,
   ClearAllLogs as wailsClearAllLogs,
   DeleteUser as wailsDeleteUser,
+  DiagnoseLedger as wailsDiagnoseLedger,
   ExportFiscalYearLogsCSV as wailsExportFiscalYearLogsCSV,
   FindUserInAnyFiscalYear as wailsFindUserInAnyFiscalYear,
   ForceExitAllInside as wailsForceExitAllInside,
@@ -16,9 +18,12 @@ import {
   GetRecentLogs as wailsGetRecentLogs,
   ImportLogsCSV as wailsImportLogsCSV,
   ImportUsersCSV as wailsImportUsersCSV,
+  PreviewCompactAdminNos as wailsPreviewCompactAdminNos,
   SaveCSVContent as wailsSaveCSVContent,
+  SaveLedgerAudit as wailsSaveLedgerAudit,
   SaveUser as wailsSaveUser,
   ToggleFullscreen as wailsToggleFullscreen,
+  UndoLastCompactAdminNos as wailsUndoLastCompactAdminNos,
   VerifyPIN as wailsVerifyPIN
 } from './wailsjs/go/main/App.js';
 
@@ -27,16 +32,33 @@ function isWailsAvailable() {
 }
 
 async function request(path, options = {}) {
-  const headers = new Headers(options.headers || {});
+  const { timeoutMs = 12000, ...fetchOptions } = options;
+  const headers = new Headers(fetchOptions.headers || {});
   const pin = sessionStorage.getItem('admin_pin');
   if (pin) headers.set('X-Admin-PIN', pin);
 
-  const response = await fetch(`${window.location.origin}${path}`, { ...options, headers });
-  if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || `HTTP ${response.status}`);
+  const controller = new AbortController();
+  const timerId = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+  try {
+    const response = await fetch(`${window.location.origin}${path}`, {
+      ...fetchOptions,
+      headers,
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(message || `HTTP ${response.status}`);
+    }
+    return response;
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('サーバーからの応答がタイムアウトしました');
+    }
+    throw err;
+  } finally {
+    if (timerId !== null) clearTimeout(timerId);
   }
-  return response;
 }
 
 async function requestJSON(path, options) {
@@ -60,7 +82,8 @@ function selectCSVAndImport(endpoint, label) {
         const result = await requestJSON(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'text/csv' },
-          body: file
+          body: file,
+          timeoutMs: 60000
         });
         resolve(result.message || `${label}をインポートしました`);
       } catch (error) {
@@ -161,7 +184,7 @@ export async function ForceExitAllInside() {
 export async function ExportFiscalYearLogsCSV(year) {
   if (isWailsAvailable()) return wailsExportFiscalYearLogsCSV(year);
 
-  const response = await request(`/api/export/csv?year=${encodeURIComponent(year)}`);
+  const response = await request(`/api/export/csv?year=${encodeURIComponent(year)}`, { timeoutMs: 60000 });
   const blob = await response.blob();
   const filename = `access_logs_${year}_fiscal_year.csv`;
   const url = URL.createObjectURL(blob);
@@ -217,10 +240,82 @@ export function GetAppVersion() {
 
 export function CheckUpdate() {
   if (isWailsAvailable()) return wailsCheckUpdate();
-  return requestJSON('/api/system/check-update', { method: 'POST' });
+  return requestJSON('/api/system/check-update', { method: 'POST', timeoutMs: 35000 });
 }
 
 export function ApplyUpdate() {
   if (isWailsAvailable()) return wailsApplyUpdate();
-  return requestJSON('/api/system/apply-update', { method: 'POST' });
+  return requestJSON('/api/system/apply-update', { method: 'POST', timeoutMs: 60000 });
+}
+
+export function DiagnoseLedger(fiscalYear = 0, maxNormalNo = 0) {
+  if (isWailsAvailable()) return wailsDiagnoseLedger(fiscalYear, maxNormalNo);
+  const params = new URLSearchParams();
+  if (fiscalYear) params.set('fiscalYear', String(fiscalYear));
+  if (maxNormalNo) params.set('maxNormalNo', String(maxNormalNo));
+  const qs = params.toString();
+  return requestJSON(`/api/ledger/diagnose${qs ? `?${qs}` : ''}`);
+}
+
+export function SaveLedgerAudit({
+  fiscalYear = 0,
+  checkedCount = 0,
+  matchedCount = 0,
+  mismatchCount = 0,
+  mode = 'spot_check',
+  firstMismatchNo = '',
+  note = ''
+}) {
+  if (isWailsAvailable()) {
+    return wailsSaveLedgerAudit(
+      fiscalYear,
+      checkedCount,
+      matchedCount,
+      mismatchCount,
+      mode,
+      firstMismatchNo,
+      note
+    );
+  }
+  return requestJSON('/api/ledger/audit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fiscalYear,
+      checkedCount,
+      matchedCount,
+      mismatchCount,
+      mode,
+      firstMismatchNo,
+      note
+    })
+  });
+}
+
+export function PreviewCompactAdminNos(fiscalYear = 0, startNo = 1, maxBound = 0) {
+  if (isWailsAvailable()) return wailsPreviewCompactAdminNos(fiscalYear, startNo, maxBound);
+  const params = new URLSearchParams({
+    fiscalYear: String(fiscalYear || 0),
+    startNo: String(startNo || 1),
+    maxBound: String(maxBound || 0)
+  });
+  return requestJSON(`/api/ledger/compact/preview?${params.toString()}`);
+}
+
+export function ApplyCompactAdminNos(fiscalYear = 0, startNo = 1, maxBound = 0) {
+  if (isWailsAvailable()) return wailsApplyCompactAdminNos(fiscalYear, startNo, maxBound);
+  return requestJSON('/api/ledger/compact/apply', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fiscalYear, startNo, maxBound })
+  });
+}
+
+export function UndoLastCompactAdminNos(fiscalYear = 0) {
+  if (isWailsAvailable()) return wailsUndoLastCompactAdminNos(fiscalYear);
+  return requestJSON('/api/ledger/compact/undo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fiscalYear })
+  });
 }

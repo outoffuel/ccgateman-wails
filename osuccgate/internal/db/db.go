@@ -202,6 +202,32 @@ func (m *DBManager) Close() error {
 	return m.db.Close()
 }
 
+// CountDBRecords 指定SQLiteファイル内の登録者数＋打刻ログ数を読み取り専用で返す（未存在・読取不可時は0）
+func CountDBRecords(dbPath string) int {
+	fi, err := os.Stat(dbPath)
+	if err != nil || fi.IsDir() || fi.Size() == 0 {
+		return 0
+	}
+
+	dsn := "file:" + filepath.ToSlash(dbPath) + "?mode=ro&_pragma=busy_timeout(1000)"
+	conn, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return 0
+	}
+	defer conn.Close()
+
+	total := 0
+	var cnt int
+	if err := conn.QueryRow("SELECT COUNT(*) FROM registered_users").Scan(&cnt); err == nil {
+		total += cnt
+	}
+	cnt = 0
+	if err := conn.QueryRow("SELECT COUNT(*) FROM access_logs").Scan(&cnt); err == nil {
+		total += cnt
+	}
+	return total
+}
+
 func (m *DBManager) createTables() error {
 	// 1. registered_users テーブルの存在および fiscal_year カラムの有無を確認
 	hasRegisteredUsers := false
@@ -349,6 +375,36 @@ func (m *DBManager) createTables() error {
 			purpose = COALESCE((SELECT purpose FROM registered_users WHERE registered_users.card_id = access_logs.card_id ORDER BY fiscal_year DESC LIMIT 1), '')
 		WHERE user_name = '' OR user_name IS NULL
 	`)
+
+	// 3. 紙台帳照合履歴 & 登録番号前詰めスナップショット (Undo用) テーブル
+	auditSchema := `
+	CREATE TABLE IF NOT EXISTS ledger_audit_logs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		fiscal_year INTEGER NOT NULL,
+		checked_count INTEGER NOT NULL DEFAULT 0,
+		matched_count INTEGER NOT NULL DEFAULT 0,
+		mismatch_count INTEGER NOT NULL DEFAULT 0,
+		mode TEXT NOT NULL DEFAULT 'spot_check',
+		first_mismatch_no TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_ledger_audit_logs_fy ON ledger_audit_logs(fiscal_year, id DESC);
+
+	CREATE TABLE IF NOT EXISTS admin_no_renumber_snapshots (
+		batch_id TEXT NOT NULL,
+		fiscal_year INTEGER NOT NULL,
+		card_id TEXT NOT NULL,
+		old_admin_no TEXT NOT NULL,
+		new_admin_no TEXT NOT NULL,
+		created_at DATETIME NOT NULL,
+		PRIMARY KEY (batch_id, fiscal_year, card_id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_admin_no_snapshots_fy ON admin_no_renumber_snapshots(fiscal_year, batch_id);
+	`
+	if _, err := m.db.Exec(auditSchema); err != nil {
+		return err
+	}
 
 	return nil
 }
@@ -551,12 +607,16 @@ func (m *DBManager) UpsertUser(u *RegisteredUser) error {
 		u.FiscalYear = CurrentFiscalYear()
 	}
 
-	// 管理番号が未指定の場合は、今年度の最大値+1を自動採番
+	// 管理番号が未指定の場合: 既存レコードなら現在の管理番号を維持し、新規登録なら通常帯の最大値+1を自動採番
 	if strings.TrimSpace(u.AdminNo) == "" {
-		var maxNo int
-		row := m.db.QueryRow("SELECT COALESCE(MAX(CAST(admin_no AS INTEGER)), 0) FROM registered_users WHERE fiscal_year = ?", u.FiscalYear)
-		_ = row.Scan(&maxNo)
-		u.AdminNo = strconv.Itoa(maxNo + 1)
+		var existingAdminNo string
+		if err := m.db.QueryRow("SELECT admin_no FROM registered_users WHERE card_id = ? AND fiscal_year = ?", u.CardID, u.FiscalYear).Scan(&existingAdminNo); err == nil && strings.TrimSpace(existingAdminNo) != "" {
+			u.AdminNo = strings.TrimSpace(existingAdminNo)
+		} else {
+			u.AdminNo = strconv.Itoa(m.nextAutoAdminNoLocked(u.FiscalYear))
+		}
+	} else {
+		u.AdminNo = strings.TrimSpace(u.AdminNo)
 	}
 
 	now := time.Now()
@@ -912,6 +972,7 @@ func (m *DBManager) ForceExitAllInsideUsers(exitTime time.Time) (int, error) {
 		var cardID, tsStr, userName, roleName, studentNo, purpose string
 		var roleCode int
 		if err := rows.Scan(&cardID, &tsStr, &userName, &roleName, &roleCode, &studentNo, &purpose); err != nil {
+			rows.Close()
 			return 0, err
 		}
 		t, _ := time.Parse(time.RFC3339, tsStr)
@@ -928,6 +989,12 @@ func (m *DBManager) ForceExitAllInsideUsers(exitTime time.Time) (int, error) {
 			purpose:   purpose,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	// SetMaxOpenConns(1) 下で Begin() と競合しないよう、トランザクション開始前に必ずクローズする
+	rows.Close()
 
 	if len(targets) == 0 {
 		return 0, nil

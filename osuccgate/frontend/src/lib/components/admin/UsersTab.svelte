@@ -189,18 +189,18 @@
     </div>
 
     <!-- M3 Segmented Filter Buttons -->
-    <div class="flex flex-wrap items-center gap-2.5">
-      <span class="text-xs font-bold text-m3-on-surface-variant">区分絞り込み:</span>
-      <div role="tablist" aria-label="区分絞り込み" class="inline-flex rounded-full border border-m3-outline/60 overflow-hidden text-xs font-bold divide-x divide-m3-outline/50 bg-m3-surface-container-lowest">
+    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+      <span class="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap shrink-0">区分絞り込み:</span>
+      <div role="tablist" aria-label="区分絞り込み" class="inline-flex flex-nowrap shrink-0 rounded-full border border-m3-outline/60 overflow-hidden text-xs font-bold divide-x divide-m3-outline/50 bg-m3-surface-container-lowest">
         <button
           type="button"
           role="tab"
           aria-selected={userRoleFilter === 'all'}
           on:click={() => userRoleFilter = 'all'}
-          class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 dads-focus {userRoleFilter === 'all' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+          class="inline-flex items-center gap-1 px-4 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {userRoleFilter === 'all' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
         >
           {#if userRoleFilter === 'all'}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
           {/if}
           <span>すべて</span>
         </button>
@@ -209,10 +209,10 @@
           role="tab"
           aria-selected={userRoleFilter === '学生'}
           on:click={() => userRoleFilter = '学生'}
-          class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 dads-focus {userRoleFilter === '学生' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+          class="inline-flex items-center gap-1 px-4 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {userRoleFilter === '学生' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
         >
           {#if userRoleFilter === '学生'}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
           {/if}
           <span>学生</span>
         </button>
@@ -221,10 +221,10 @@
           role="tab"
           aria-selected={userRoleFilter === '教職員'}
           on:click={() => userRoleFilter = '教職員'}
-          class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 dads-focus {userRoleFilter === '教職員' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+          class="inline-flex items-center gap-1 px-4 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {userRoleFilter === '教職員' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
         >
           {#if userRoleFilter === '教職員'}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
           {/if}
           <span>教職員</span>
         </button>
@@ -233,10 +233,10 @@
           role="tab"
           aria-selected={userRoleFilter === '学生スタッフ'}
           on:click={() => userRoleFilter = '学生スタッフ'}
-          class="inline-flex items-center gap-1 px-4 py-1.5 transition-colors duration-150 dads-focus {userRoleFilter === '学生スタッフ' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
+          class="inline-flex items-center gap-1 px-4 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {userRoleFilter === '学生スタッフ' ? 'bg-m3-secondary-container text-m3-on-secondary-container' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
         >
           {#if userRoleFilter === '学生スタッフ'}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
           {/if}
           <span>スタッフ</span>
         </button>
