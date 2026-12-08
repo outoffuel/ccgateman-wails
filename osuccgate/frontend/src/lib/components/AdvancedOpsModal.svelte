@@ -201,35 +201,56 @@
   }
 </script>
 
-<div class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fade">
-  <div class="bg-slate-900 border border-rose-700/60 rounded-3xl p-6 max-w-xl w-full shadow-2xl">
-    
+<!-- M3 Dialog Scrim (No backdrop-blur for smooth rendering) -->
+<div 
+  class="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 animate-fade"
+  on:click|self={onClose}
+>
+  <!-- M3 Dialog Container (rounded-[28px]) -->
+  <div 
+    class="bg-m3-surface-container-lowest border border-m3-outline-variant rounded-[28px] p-7 max-w-xl w-full shadow-m3-3"
+    on:click|stopPropagation
+  >
     <!-- ヘッダー -->
-    <div class="flex items-center gap-3 text-rose-400 mb-4">
-      <span class="text-3xl">⚠️</span>
-      <div>
-        <h3 class="text-xl font-bold text-white">高度な操作</h3>
-        <p class="text-xs text-rose-300">システム設定・ログ管理・破壊的操作</p>
+    <div class="flex items-center justify-between pb-4 mb-4 border-b border-m3-outline-variant">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-2xl bg-m3-error-container text-m3-on-error-container flex items-center justify-center text-xl">
+          ⚠️
+        </div>
+        <div>
+          <h3 class="text-lg font-bold text-m3-on-surface">高度な操作</h3>
+          <p class="text-xs text-m3-on-surface-variant font-medium">システム設定・CSV移行・ログ管理・破壊的操作</p>
+        </div>
       </div>
+      <button
+        type="button"
+        on:click={onClose}
+        aria-label="閉じる"
+        class="dads-focus text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high p-2 rounded-full transition-colors duration-150"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
     </div>
 
     {#if !isConfirmed}
-      <!-- 警告確認画面 -->
-      <div class="bg-rose-950/50 border border-rose-800/80 rounded-2xl p-5 mb-6 text-left">
-        <p class="text-rose-200 text-base font-bold leading-relaxed mb-3">
+      <!-- 警告確認画面 (M3 Error Container) -->
+      <div class="bg-m3-error-container/70 border border-m3-error/25 rounded-3xl p-6 mb-6 text-left">
+        <p class="text-m3-on-error-container text-sm font-bold leading-relaxed mb-2.5">
           【重要】システムの管理者及びリーダーに了承を得て操作を行ってください。
         </p>
-        <p class="text-rose-300/80 text-xs leading-relaxed">
+        <p class="text-m3-on-error-container/80 text-xs leading-relaxed">
           このメニューでは登録データの削除、ログの完全消去、手動一斉強制退室、および年度別アーカイブの書き出しを実行できます。誤った操作によるデータ消失にご注意ください。
         </p>
       </div>
 
-      <div class="grid grid-cols-2 gap-4">
+      <div class="flex items-center justify-end gap-3">
         <button 
           type="button" 
           on:click={onClose}
           aria-label="操作を中止して戻る"
-          class="dads-btn dads-btn-dark dads-btn-dark-outline w-full"
+          class="m3-btn-neutral dads-target-lg"
         >
           中止
         </button>
@@ -237,7 +258,7 @@
           type="button" 
           on:click={handleConfirm}
           aria-label="警告を了承して継続"
-          class="dads-btn dads-btn-dark dads-btn-dark-danger w-full"
+          class="m3-btn-danger dads-target-lg"
         >
           継続
         </button>
@@ -245,29 +266,29 @@
 
     {:else}
       <!-- 操作パネル -->
-      <div class="space-y-4 mb-6 text-left max-h-[70vh] overflow-y-auto pr-1">
+      <div class="space-y-4 mb-5 text-left max-h-[68vh] overflow-y-auto pr-1">
         {#if statusMessage}
-          <div class={`p-3 rounded-xl text-xs font-mono whitespace-pre-line ${isError ? 'bg-rose-950/80 border border-rose-800 text-rose-300' : 'bg-emerald-950/80 border border-emerald-800 text-emerald-300'}`}>
+          <div class={`p-3.5 rounded-2xl text-xs font-mono whitespace-pre-line font-semibold ${isError ? 'bg-m3-error-container text-m3-on-error-container' : 'bg-m3-tertiary-container text-m3-on-tertiary-container'}`}>
             {statusMessage}
           </div>
         {/if}
 
-        <!-- 0. システムアップデート -->
-        <div class="p-4 bg-slate-800/80 rounded-2xl border border-blue-500/40 space-y-3">
+        <!-- 0. システムアップデート (M3 Primary Container Tonal Section) -->
+        <div class="p-5 bg-m3-surface-container-low rounded-3xl border border-m3-outline-variant/60 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="font-bold text-blue-400 text-sm flex items-center gap-2">
+            <div class="font-bold text-m3-primary text-sm flex items-center gap-2">
               <span>🔄</span> システムアップデート (自己更新)
             </div>
-            <div class="text-xs text-slate-300 font-mono bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700">
-              現在のバージョン: <span class="text-blue-400 font-bold">{currentVersion}</span>
+            <div class="text-xs text-m3-on-primary-container font-mono bg-m3-primary-container px-3 py-1 rounded-full font-bold">
+              現在のバージョン: {currentVersion}
             </div>
           </div>
-          <p class="text-xs text-slate-400">
+          <p class="text-xs text-m3-on-surface-variant">
             GitHub Releases から最新リリースを確認し、自動で更新・再起動を行います（毎日 23:05 にも自動更新チェックが実行されます）。
           </p>
 
           {#if updateCheckMessage}
-            <div class={`p-2.5 rounded-xl text-xs font-mono whitespace-pre-line ${isError ? 'bg-rose-950/80 border border-rose-800 text-rose-300' : (updateInfo?.hasUpdate ? 'bg-blue-950/80 border border-blue-700 text-blue-200' : 'bg-slate-900 border border-slate-700 text-slate-300')}`}>
+            <div class={`p-3 rounded-2xl text-xs font-mono whitespace-pre-line font-semibold ${isError ? 'bg-m3-error-container text-m3-on-error-container' : (updateInfo?.hasUpdate ? 'bg-m3-primary-container text-m3-on-primary-container' : 'bg-m3-surface-container-highest text-m3-on-surface')}`}>
               {updateCheckMessage}
             </div>
           {/if}
@@ -279,9 +300,9 @@
               disabled={isCheckingUpdate || isApplyingUpdate}
               aria-disabled={isCheckingUpdate || isApplyingUpdate}
               aria-label="最新バージョンの有無を確認"
-              class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-outline"
+              class="m3-btn-outlined"
             >
-              <svg class={`w-4 h-4 ${isCheckingUpdate ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
               <span>{isCheckingUpdate ? '確認中...' : '確認'}</span>
@@ -294,55 +315,55 @@
                 disabled={isApplyingUpdate}
                 aria-disabled={isApplyingUpdate}
                 aria-label={`バージョン ${updateInfo.version} へ更新して再起動`}
-                class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-primary"
+                class="m3-btn-filled"
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
                 <span>{isApplyingUpdate ? '更新中...' : '更新'}</span>
               </button>
-              <span class="text-xs font-mono text-blue-300">対象: {updateInfo.version}</span>
+              <span class="text-xs font-mono font-bold text-m3-primary">対象: {updateInfo.version}</span>
             {/if}
           </div>
         </div>
 
         <!-- 1. CSVインポート (旧システムからのデータ移行) -->
-        <div class="p-4 bg-slate-800/60 rounded-2xl border border-slate-700/60 space-y-3">
-          <div class="font-bold text-blue-400 text-sm flex items-center gap-2">
+        <div class="p-5 bg-m3-surface-container-low rounded-3xl border border-m3-outline-variant/60 space-y-3">
+          <div class="font-bold text-m3-on-surface text-sm flex items-center gap-2">
             <span>📥</span> CSVデータインポート (旧システム移行)
           </div>
-          <p class="text-xs text-slate-400">
+          <p class="text-xs text-m3-on-surface-variant">
             旧システム等で管理していた利用者マスターや入退室ログのCSVファイルを一括取り込みします。
           </p>
           
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <!-- 利用者CSVインポート -->
-            <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800 flex flex-col justify-between gap-3">
+            <div class="bg-m3-surface-container-lowest p-4 rounded-2xl border border-m3-outline-variant/50 flex flex-col justify-between gap-3">
               <div>
-                <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                <div class="text-xs font-bold text-m3-on-surface flex items-center gap-1.5">
                   <span>👥</span> 利用者登録マスター CSV
                 </div>
-                <p class="text-[11px] text-slate-400 mt-1">
-                  管理番号、登録日、ID、氏名、フリガナ、性別、区分コード(1:学生 9:学生スタッフ 0:教職員)、利用目的、連絡先を取り込みます（管理番号のない行は自動採番されます）。
+                <p class="text-[11px] text-m3-on-surface-variant mt-1 leading-relaxed">
+                  管理番号、登録日、ID、氏名、フリガナ、性別、区分コード(1:学生 9:学生スタッフ 0:教職員)、利用目的、連絡先を取り込みます。
                 </p>
               </div>
               <button 
                 type="button"
                 on:click={handleImportUsers}
                 aria-label="利用者登録マスターCSVをインポート"
-                class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-primary w-full"
+                class="w-full m3-btn-filled"
               >
                 インポート
               </button>
             </div>
 
             <!-- ログCSVインポート -->
-            <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800 flex flex-col justify-between gap-3">
+            <div class="bg-m3-surface-container-lowest p-4 rounded-2xl border border-m3-outline-variant/50 flex flex-col justify-between gap-3">
               <div>
-                <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                <div class="text-xs font-bold text-m3-on-surface flex items-center gap-1.5">
                   <span>📋</span> 入退室ログ CSV
                 </div>
-                <p class="text-[11px] text-slate-400 mt-1">
+                <p class="text-[11px] text-m3-on-surface-variant mt-1 leading-relaxed">
                   過去の入退室打刻日時、種別（入室/退室/強制退室）等の履歴を取り込みます。
                 </p>
               </div>
@@ -350,7 +371,7 @@
                 type="button"
                 on:click={handleImportLogs}
                 aria-label="入退室ログCSVをインポート"
-                class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-primary w-full"
+                class="w-full m3-btn-outlined"
               >
                 インポート
               </button>
@@ -359,27 +380,27 @@
         </div>
 
         <!-- 2. 年度別入退室ログ出力 -->
-        <div class="p-4 bg-slate-800/60 rounded-2xl border border-slate-700/60">
-          <div class="font-bold text-white text-sm mb-1 flex items-center gap-2">
-            <span>📊</span> yyyy年度 入退室ログ出力 (CSV)
+        <div class="p-5 bg-m3-surface-container-low rounded-3xl border border-m3-outline-variant/60">
+          <div class="font-bold text-m3-on-surface text-sm mb-1 flex items-center gap-2">
+            <span>📊</span> 年度別 入退室ログ出力 (CSV)
           </div>
-          <p class="text-xs text-slate-400 mb-3">
+          <p class="text-xs text-m3-on-surface-variant mb-3">
             指定した年度（4月1日〜翌年3月31日）のログをCSV形式でダウンロード・保存します。
           </p>
-          <div class="flex gap-2 items-center">
+          <div class="flex gap-2.5 items-center">
             <input 
               type="number" 
               bind:value={exportYear} 
               min="2000" 
               max="2100" 
               aria-label="出力対象年度"
-              class="dads-focus-dark bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm w-32 font-mono"
+              class="m3-input-outlined w-32 font-mono py-2"
             />
             <button 
               type="button"
               on:click={handleExportCSV}
               aria-label="指定年度の入退室ログをCSV出力"
-              class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-primary"
+              class="m3-btn-filled"
             >
               出力
             </button>
@@ -387,46 +408,46 @@
         </div>
 
         <!-- 3. 手動一斉強制退室 -->
-        <div class="p-4 bg-slate-800/60 rounded-2xl border border-slate-700/60">
-          <div class="font-bold text-amber-300 text-sm mb-1 flex items-center gap-2">
+        <div class="p-5 bg-m3-warning-container/40 rounded-3xl border border-m3-warning/25">
+          <div class="font-bold text-m3-on-warning-container text-sm mb-1 flex items-center gap-2">
             <span>🚪</span> 在室者の一括強制退室 (手動実行)
           </div>
-          <p class="text-xs text-slate-400 mb-3">
+          <p class="text-xs text-m3-on-warning-container/80 mb-3">
             現在在室中のすべての利用者を即座に強制退室させます（毎日23:00に自動実行される処理の手動トリガーです）。
           </p>
           <button 
             type="button"
             on:click={handleForceExitAll}
             aria-label="在室中メンバーを一括強制退室"
-            class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-warning w-full"
+            class="w-full m3-btn-warning"
           >
             実行
           </button>
         </div>
 
         <!-- 4. 登録者の削除 -->
-        <div class="p-4 bg-slate-800/60 rounded-2xl border border-slate-700/60">
-          <div class="font-bold text-rose-300 text-sm mb-1 flex items-center gap-2">
+        <div class="p-5 bg-m3-surface-container-low rounded-3xl border border-m3-outline-variant/60">
+          <div class="font-bold text-m3-error text-sm mb-1 flex items-center gap-2">
             <span>🗑️</span> 登録利用者の削除
           </div>
-          <p class="text-xs text-slate-400 mb-2">
+          <p class="text-xs text-m3-on-surface-variant mb-3">
             削除対象の識別カードID（磁気またはNFC IDm）または学籍番号を指定して削除します。
           </p>
-          <div class="flex gap-2 items-center">
+          <div class="flex gap-2.5 items-center">
             <input 
               type="text" 
               value={deleteCardId}
               on:input={handleDeleteCardIdInput}
               on:compositionend={handleDeleteCardIdInput}
               autocapitalize="characters"
-              placeholder="カードID / 学籍番号を入力" 
-              class="dads-focus-dark bg-slate-900 border border-slate-600 text-white rounded-xl px-3 py-2 text-sm flex-1 font-mono uppercase"
+              placeholder="カードIDまたは学籍番号を入力" 
+              class="m3-input-outlined flex-1 font-mono uppercase py-2"
             />
             <button 
               type="button"
               on:click={handleDeleteUser}
               aria-label="指定した利用者を削除"
-              class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-danger"
+              class="m3-btn-danger"
             >
               削除
             </button>
@@ -434,29 +455,29 @@
         </div>
 
         <!-- 5. 入退室ログ全削除 -->
-        <div class="p-4 bg-slate-800/60 rounded-2xl border border-slate-700/60">
-          <div class="font-bold text-rose-400 text-sm mb-1 flex items-center gap-2">
+        <div class="p-5 bg-m3-error-container/50 rounded-3xl border border-m3-error/30">
+          <div class="font-bold text-m3-on-error-container text-sm mb-1 flex items-center gap-2">
             <span>💣</span> 全入退室ログの完全初期化
           </div>
-          <p class="text-xs text-slate-400 mb-3">
+          <p class="text-xs text-m3-on-error-container/80 mb-3">
             蓄積されたすべての入退室ログを削除します（利用者マスターデータは残ります）。
           </p>
           <button 
             type="button"
             on:click={handleClearAllLogs}
             aria-label="全入退室ログ履歴を消去"
-            class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-danger-outline w-full"
+            class="w-full m3-btn-danger-outlined"
           >
             消去
           </button>
         </div>
       </div>
 
-      <div class="flex justify-end pt-3 border-t border-slate-800">
+      <div class="flex justify-end pt-3 border-t border-m3-outline-variant/40">
         <button 
           type="button"
           on:click={onClose}
-          class="dads-btn dads-btn-dark dads-btn-sm dads-btn-dark-outline"
+          class="m3-btn-neutral"
         >
           閉じる
         </button>
@@ -468,10 +489,10 @@
 
 <style>
   .animate-fade {
-    animation: fadeIn 0.2s ease-out;
+    animation: fadeIn 0.2s cubic-bezier(0.2, 0, 0, 1);
   }
   @keyframes fadeIn {
-    from { opacity: 0; transform: scale(0.98); }
+    from { opacity: 0; transform: scale(0.97); }
     to { opacity: 1; transform: scale(1); }
   }
 </style>

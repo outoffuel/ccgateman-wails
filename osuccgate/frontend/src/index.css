@@ -2,219 +2,108 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ==========================================================================
-   MD3 UX × デジタル庁デザインシステム (DADS) 準拠ボタントークン＆スタイル
-   参考: https://design.digital.go.jp/dads/
-   - 塗り(Solid) / アウトライン(Outline) / テキスト(Text) / 危険(Danger) の明確な階層
-   - 最小ターゲット領域 (44px基準) と可変幅パディング
-   - DADS規定 2重フォーカスインジケーター (Yellow-300 #FFD43D + Black #000000)
-   - MD3 の柔らかい角丸・ステートレイヤー・エレベーションを維持
-   ========================================================================== */
+@layer base {
+  html, body {
+    @apply bg-m3-surface text-m3-on-surface antialiased;
+    font-family: 'Roboto', 'Noto Sans JP', 'Helvetica Neue', Arial, sans-serif;
+  }
+}
 
 @layer components {
-  .dads-btn {
-    @apply inline-flex items-center justify-center gap-2 font-bold leading-none whitespace-nowrap select-none cursor-pointer transition-all duration-150;
-    min-height: 44px;
-    padding: 0 20px;
-    border-radius: 9999px; /* MD3 pill geometry */
-    font-size: 0.875rem;
-    letter-spacing: 0.02em;
+  /* ========================================================================
+     Material Design 3 (M3) × デジタル庁デザインシステム (DADS) 統合トークン
+     - M3 の面階層・角丸・軽量 transition-colors (WebKitGTK/WebView2最適化) を維持
+     - DADS 準拠の 2重フォーカスインジケーター (#FFD43D + #000000) と明確なボタン階層
+     - 44px 基準の操作ターゲット領域、色のみに依存しない形状区別、aria-disabled 対応
+     ======================================================================== */
+
+  .m3-card-elevated {
+    @apply bg-m3-surface-container-lowest rounded-3xl border border-m3-outline-variant shadow-m3-1;
+  }
+  .m3-card-filled {
+    @apply bg-m3-surface-container-low rounded-3xl border border-m3-outline-variant;
   }
 
-  .dads-btn:active:not(:disabled):not([aria-disabled='true']) {
-    transform: scale(0.98);
+  /* 氏名表示の視認性向上（半角スペース1つでも語間を明瞭に表示） */
+  .name-display {
+    word-spacing: 0.25em;
   }
 
-  /* DADS フォーカスインジケーター（明色背景用: 内側 Yellow-300 / 外側 Black 2重リング） */
-  .dads-btn:focus-visible,
-  .dads-focus:focus-visible {
+  /* DADS 規定 2重フォーカスインジケーター */
+  .dads-focus:focus-visible,
+  .m3-btn-filled:focus-visible,
+  .m3-btn-tonal:focus-visible,
+  .m3-btn-outlined:focus-visible,
+  .m3-btn-text:focus-visible,
+  .m3-btn-danger:focus-visible,
+  .m3-btn-danger-outlined:focus-visible,
+  .m3-btn-warning:focus-visible,
+  .m3-input-outlined:focus-visible {
     outline: 4px solid #000000;
     outline-offset: 2px;
     box-shadow: 0 0 0 2px #ffd43d;
   }
 
-  /* DADS フォーカスインジケーター（濃色背景用） */
-  .dads-btn-dark:focus-visible,
-  .dads-focus-dark:focus-visible {
-    outline: 4px solid #ffd43d;
+  /* 1. 塗りボタン (Solid Fill / Primary) */
+  .m3-btn-filled {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-m3-primary hover:bg-[#00118F] active:bg-[#000B5C] text-m3-on-primary font-bold text-xs px-5 min-h-[40px] border-2 border-transparent shadow-m3-1 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+
+  /* 2. トーナルボタン (M3 Filled Tonal) */
+  .m3-btn-tonal {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-m3-secondary-container hover:bg-sky-200 text-m3-on-secondary-container font-bold text-xs px-4 min-h-[38px] border border-m3-outline-variant/60 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+
+  /* 3. アウトラインボタン (DADS Outline / Secondary) */
+  .m3-btn-outlined {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-2 border-m3-primary bg-m3-surface-container-lowest hover:bg-m3-primary-container/50 active:bg-m3-primary-container text-m3-primary font-bold text-xs px-4 min-h-[38px] transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+
+  /* 3b. ニュートラルアウトライン (キャンセル・クリア等の補助二次操作) */
+  .m3-btn-neutral {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-[1.5px] border-m3-outline bg-m3-surface-container-lowest hover:bg-m3-surface-container-high active:bg-m3-surface-container-highest text-m3-on-surface font-bold text-xs px-4 min-h-[38px] transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+  .m3-btn-neutral:focus-visible {
+    outline: 4px solid #000000;
     outline-offset: 2px;
-    box-shadow: 0 0 0 2px #000000;
+    box-shadow: 0 0 0 2px #ffd43d;
   }
 
-  .dads-btn:disabled,
-  .dads-btn[aria-disabled='true'] {
-    opacity: 0.45;
-    cursor: not-allowed;
-    box-shadow: none;
+  /* 4. テキストボタン (DADS Text Button / 下線付き) */
+  .m3-btn-text {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-transparent hover:bg-m3-primary-container/50 text-m3-primary font-bold text-xs px-3 min-h-[34px] underline underline-offset-4 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
   }
 
-  /* サイズバリエーション */
-  .dads-btn-sm {
-    min-height: 38px;
-    padding: 0 16px;
-    font-size: 0.75rem;
+  /* 5. 破壊的操作ボタン (DADS Error Solid / Outlined) */
+  .m3-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-m3-error hover:bg-[#8C1D18] text-m3-on-error font-bold text-xs px-5 min-h-[40px] border-2 border-transparent shadow-m3-1 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
   }
 
-  .dads-btn-xs {
+  .m3-btn-danger-outlined {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-m3-error bg-m3-surface-container-lowest hover:bg-m3-error-container text-m3-error font-bold text-xs px-3.5 min-h-[34px] transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+
+  /* 6. 注意アクションボタン (Warning) */
+  .m3-btn-warning {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-m3-warning hover:bg-[#8F4D00] text-m3-on-warning font-bold text-xs px-4 min-h-[36px] border-2 border-transparent shadow-m3-1 transition-colors duration-150 whitespace-nowrap disabled:opacity-40 aria-disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
+  }
+
+  /* サイズ調整 (DADS 44px 大サイズ / テーブル内コンパクトサイズ) */
+  .dads-target-lg {
+    min-height: 44px;
+    padding-left: 22px;
+    padding-right: 22px;
+    font-size: 0.875rem;
+  }
+
+  .dads-target-xs {
     min-height: 32px;
-    padding: 0 12px;
+    padding-left: 12px;
+    padding-right: 12px;
     font-size: 0.75rem;
-    gap: 0.375rem;
   }
 
-  /* 1. 塗りボタン (Solid Fill - プライマリ / DADS Blue-900 #0017C1) */
-  .dads-btn-primary {
-    background-color: #0017c1;
-    color: #ffffff;
-    border: 2px solid transparent;
-    box-shadow: 0 1px 2px rgba(0, 23, 193, 0.2), 0 1px 3px rgba(15, 23, 42, 0.12);
-  }
-  .dads-btn-primary:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #00118f;
-    box-shadow: 0 2px 6px rgba(0, 17, 143, 0.28);
-  }
-  .dads-btn-primary:active:not(:disabled):not([aria-disabled='true']) {
-    background-color: #000b5c;
-  }
-
-  /* 2. アウトラインボタン (Outline - セカンダリ / DADS Blue-900 枠) */
-  .dads-btn-outline {
-    background-color: #ffffff;
-    color: #0017c1;
-    border: 2px solid #0017c1;
-  }
-  .dads-btn-outline:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #e8f1fe;
-    border-color: #00118f;
-    color: #00118f;
-  }
-  .dads-btn-outline:active:not(:disabled):not([aria-disabled='true']) {
-    background-color: #d9e6ff;
-  }
-
-  /* 2b. ニュートラルアウトライン (キャンセル・クリア・補助操作用 高コントラスト枠) */
-  .dads-btn-neutral {
-    background-color: #ffffff;
-    color: #1e293b;
-    border: 1.5px solid #475569;
-  }
-  .dads-btn-neutral:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #f1f5f9;
-    border-color: #0f172a;
-    color: #0f172a;
-  }
-  .dads-btn-neutral:active:not(:disabled):not([aria-disabled='true']) {
-    background-color: #e2e8f0;
-  }
-
-  /* 2c. MD3 フィルドトーナル (DADS Blue-50 / Blue-900) */
-  .dads-btn-tonal {
-    background-color: #e8f1fe;
-    color: #0017c1;
-    border: 1.5px solid #9db7f9;
-  }
-  .dads-btn-tonal:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #d9e6ff;
-    color: #00118f;
-  }
-
-  /* 3. テキストボタン (Text - 補助操作 / DADS 下線付き) */
-  .dads-btn-text {
-    background-color: transparent;
-    color: #0017c1;
-    border: 2px solid transparent;
-    text-decoration: underline;
-    text-underline-offset: 4px;
-    padding: 0 12px;
-  }
-  .dads-btn-text:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #e8f1fe;
-    color: #00118f;
-  }
-  .dads-btn-text:active:not(:disabled):not([aria-disabled='true']) {
-    background-color: #d9e6ff;
-  }
-
-  /* 4. 破壊的操作 (Danger Solid / Outline - DADS Error Red) */
-  .dads-btn-danger {
-    background-color: #ce0000;
-    color: #ffffff;
-    border: 2px solid transparent;
-    box-shadow: 0 1px 2px rgba(206, 0, 0, 0.2);
-  }
-  .dads-btn-danger:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #a60000;
-  }
-
-  .dads-btn-danger-outline {
-    background-color: #ffffff;
-    color: #b91c1c;
-    border: 1.5px solid #dc2626;
-  }
-  .dads-btn-danger-outline:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #feecec;
-    color: #991b1b;
-    border-color: #991b1b;
-  }
-
-  /* 5. 警告・注意アクション (Amber/Warning) */
-  .dads-btn-warning {
-    background-color: #b45309;
-    color: #ffffff;
-    border: 2px solid transparent;
-  }
-  .dads-btn-warning:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #92400e;
-  }
-
-  /* 6. ダーク背景（PINモーダル・高度な操作モーダル）向け DADS × MD3 バリアント */
-  .dads-btn-dark-primary {
-    background-color: #264af4;
-    color: #ffffff;
-    border: 2px solid transparent;
-    box-shadow: 0 2px 8px rgba(38, 74, 244, 0.35);
-  }
-  .dads-btn-dark-primary:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #4979f5;
-  }
-
-  .dads-btn-dark-outline {
-    background-color: rgba(255, 255, 255, 0.04);
-    color: #f8fafc;
-    border: 2px solid #94a3b8;
-  }
-  .dads-btn-dark-outline:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: rgba(255, 255, 255, 0.12);
-    border-color: #ffffff;
-  }
-
-  .dads-btn-dark-danger {
-    background-color: #dc2626;
-    color: #ffffff;
-    border: 2px solid transparent;
-    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.3);
-  }
-  .dads-btn-dark-danger:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #ef4444;
-  }
-
-  .dads-btn-dark-danger-outline {
-    background-color: rgba(220, 38, 38, 0.14);
-    color: #fecaca;
-    border: 2px solid #f87171;
-  }
-  .dads-btn-dark-danger-outline:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: rgba(220, 38, 38, 0.28);
-    color: #ffffff;
-    border-color: #fca5a5;
-  }
-
-  .dads-btn-dark-warning {
-    background-color: #d97706;
-    color: #ffffff;
-    border: 2px solid transparent;
-  }
-  .dads-btn-dark-warning:hover:not(:disabled):not([aria-disabled='true']) {
-    background-color: #f59e0b;
+  .m3-input-outlined {
+    @apply w-full text-xs px-4 py-2.5 rounded-xl bg-m3-surface-container-lowest border border-m3-outline text-m3-on-surface placeholder:text-m3-on-surface-variant focus:outline-none focus:border-m3-primary transition-colors duration-150;
   }
 }

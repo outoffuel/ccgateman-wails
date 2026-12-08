@@ -267,3 +267,52 @@ func TestStudentNo_ForceUppercaseNormalization(t *testing.T) {
 		t.Errorf("Expected T2026AB1, got %+v", fetched2)
 	}
 }
+
+func TestName_WhitespaceNormalization(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"山田　太郎", "山田 太郎"},
+		{"  山田　　太郎  ", "山田 太郎"},
+		{"NGUYEN　VAN   AN", "NGUYEN VAN AN"},
+		{"Sukarno", "Sukarno"},
+		{"　ヤマダ　　タロウ　", "ヤマダ タロウ"},
+	}
+	for _, tc := range cases {
+		if got := NormalizeName(tc.in); got != tc.want {
+			t.Errorf("NormalizeName(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	tempDir, err := os.MkdirTemp("", "osuccgate_name_test_*")
+	if err != nil {
+		t.Fatalf("Failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tempDir)
+
+	dbPath := filepath.Join(tempDir, "test_name.db")
+	mgr, err := InitDB(dbPath)
+	if err != nil {
+		t.Fatalf("InitDB failed: %v", err)
+	}
+	defer mgr.Close()
+
+	u := &RegisteredUser{
+		StudentNo: "B2026123",
+		Name:      "山田　　太郎",
+		Furigana:  "ヤマダ　タロウ",
+		RoleName:  "学生",
+		RoleCode:  1,
+	}
+	if err := mgr.UpsertUser(u); err != nil {
+		t.Fatalf("UpsertUser failed: %v", err)
+	}
+	fetched, err := mgr.GetUser("B2026123")
+	if err != nil || fetched == nil {
+		t.Fatalf("GetUser failed: %v", err)
+	}
+	if fetched.Name != "山田 太郎" || fetched.Furigana != "ヤマダ タロウ" {
+		t.Errorf("Expected normalized name/furigana, got name=%q furigana=%q", fetched.Name, fetched.Furigana)
+	}
+}

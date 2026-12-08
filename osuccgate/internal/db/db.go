@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	_ "modernc.org/sqlite"
 )
@@ -67,6 +68,29 @@ func NormalizeIdentifier(s string) string {
 		}
 	}
 	return strings.ToUpper(b.String())
+}
+
+// NormalizeName 氏名・フリガナの空白を正規化する（全角スペースおよび連続空白を半角スペース1つへ統一し前後トリム）
+func NormalizeName(s string) string {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(trimmed))
+	prevSpace := false
+	for _, r := range trimmed {
+		if unicode.IsSpace(r) {
+			if !prevSpace {
+				b.WriteByte(' ')
+				prevSpace = true
+			}
+			continue
+		}
+		b.WriteRune(r)
+		prevSpace = false
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // AccessLog 入退室ログ
@@ -517,6 +541,8 @@ func (m *DBManager) UpsertUser(u *RegisteredUser) error {
 
 	u.StudentNo = NormalizeIdentifier(u.StudentNo)
 	u.CardID = NormalizeIdentifier(u.CardID)
+	u.Name = NormalizeName(u.Name)
+	u.Furigana = NormalizeName(u.Furigana)
 	if u.CardID == "" {
 		u.CardID = u.StudentNo
 	}
@@ -611,6 +637,8 @@ func (m *DBManager) ImportUsers(users []RegisteredUser, fiscalYears ...int) (int
 	for _, u := range users {
 		studentNo := NormalizeIdentifier(u.StudentNo)
 		cardID := NormalizeIdentifier(u.CardID)
+		name := NormalizeName(u.Name)
+		furigana := NormalizeName(u.Furigana)
 		if cardID == "" {
 			cardID = studentNo
 		}
@@ -629,7 +657,7 @@ func (m *DBManager) ImportUsers(users []RegisteredUser, fiscalYears ...int) (int
 		if updatedAt.IsZero() {
 			updatedAt = now
 		}
-		_, err := stmt.Exec(cardID, fy, u.Name, u.Furigana, u.Gender, u.RoleName, u.RoleCode, studentNo, u.AdminNo, u.Purpose, u.Contact, createdAt.Format(time.RFC3339), updatedAt.Format(time.RFC3339))
+		_, err := stmt.Exec(cardID, fy, name, furigana, u.Gender, u.RoleName, u.RoleCode, studentNo, u.AdminNo, u.Purpose, u.Contact, createdAt.Format(time.RFC3339), updatedAt.Format(time.RFC3339))
 		if err != nil {
 			return count, err
 		}
@@ -657,10 +685,11 @@ func (m *DBManager) ImportUsers(users []RegisteredUser, fiscalYears ...int) (int
 		for _, u := range users {
 			studentNo := NormalizeIdentifier(u.StudentNo)
 			cardID := NormalizeIdentifier(u.CardID)
+			name := NormalizeName(u.Name)
 			if cardID == "" {
 				cardID = studentNo
 			}
-			_, _ = updateStmt.Exec(u.Name, u.RoleName, u.RoleCode, studentNo, u.Purpose, cardID, studentNo)
+			_, _ = updateStmt.Exec(name, u.RoleName, u.RoleCode, studentNo, u.Purpose, cardID, studentNo)
 		}
 	}
 
