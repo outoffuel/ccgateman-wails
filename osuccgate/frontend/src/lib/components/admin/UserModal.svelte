@@ -1,10 +1,18 @@
 <script>
   import { tick } from 'svelte';
   import { normalizeIdentifierInput, normalizeNameInput } from '../../utils/format.js';
+  import {
+    normalizeAdminNo,
+    isFacultyUser,
+    resolveAdminNoChain,
+    buildBatchSavePayload
+  } from '../../utils/adminNoChain.js';
 
   export let isOpen = false;
   export let mode = 'create'; // 'create' | 'edit' | 'renewal'
   export let initialUser = null;
+  export let existingUsers = [];
+  export let fiscalYear = 0;
   export let currentFiscalYear = 2026;
   export let onClose = () => {};
   export let onSave = async () => {};
@@ -19,8 +27,23 @@
   let formContact = '';
   let formPurpose = '';
   let formAdminNo = '';
+  let originalAdminNo = '';
   let formError = '';
   let isSaving = false;
+
+  // 登録番号 (No) 変更確認＆再帰的重複解消モーダル状態
+  let isConfirmOpen = false;
+  let pendingRootDraft = null;
+  let chainOverrides = {};
+  let confirmError = '';
+
+  $: effectiveFiscalYear = mode === 'edit'
+    ? (initialUser?.fiscalYear || fiscalYear || currentFiscalYear)
+    : currentFiscalYear;
+
+  $: chainResult = isConfirmOpen && pendingRootDraft
+    ? resolveAdminNoChain(existingUsers, pendingRootDraft, chainOverrides)
+    : null;
 
   let studentNoInput;
   let nameInput;
@@ -37,7 +60,8 @@
       formCardId = normalizeIdentifierInput(initialUser.cardId || '');
       formContact = initialUser.contact || '';
       formPurpose = initialUser.purpose || '';
-      formAdminNo = initialUser.adminNo || '';
+      formAdminNo = normalizeAdminNo(initialUser.adminNo || '');
+      originalAdminNo = formAdminNo;
     } else if (mode === 'renewal' && initialUser) {
       // 過去年度からの更新: 前年度の登録情報を引き継ぎ、管理番号は今年度の連番で自動採番するため空欄にする
       formStudentNo = normalizeIdentifierInput(initialUser.studentNo || '');
@@ -50,6 +74,7 @@
       formContact = initialUser.contact || '';
       formPurpose = initialUser.purpose || '';
       formAdminNo = ''; // 今年度の新規採番
+      originalAdminNo = '';
     } else if (mode === 'create' && initialUser) {
       // 未登録カードからの新規登録: 渡されたカードID/学籍番号を自動セット
       formStudentNo = normalizeIdentifierInput(initialUser.studentNo || initialUser.cardId || '');
@@ -62,6 +87,7 @@
       formContact = initialUser.contact || '';
       formPurpose = initialUser.purpose || '';
       formAdminNo = '';
+      originalAdminNo = '';
     } else {
       formStudentNo = '';
       formName = '';
@@ -73,8 +99,13 @@
       formContact = '';
       formPurpose = '';
       formAdminNo = '';
+      originalAdminNo = '';
     }
     formError = '';
+    confirmError = '';
+    isConfirmOpen = false;
+    pendingRootDraft = null;
+    chainOverrides = {};
     isSaving = false;
 
     // 開いた直後に適切な入力欄にフォーカスを当てる (WebKitGTK/Linux対応)
@@ -160,15 +191,60 @@
     formFurigana = normalizeNameInput(formFurigana);
   }
 
+  function handleAdminNoInput(e) {
+    if (e.isComposing) return;
+    formAdminNo = normalizeAdminNo(e.currentTarget.value);
+  }
+
+  function handleAdminNoBlur() {
+    formAdminNo = normalizeAdminNo(formAdminNo);
+  }
+
+  function handleChainStepInput(step, value) {
+    const normalized = normalizeAdminNo(value);
+    if (step.isRoot) {
+      pendingRootDraft = { ...pendingRootDraft, adminNo: normalized };
+      formAdminNo = normalized;
+    } else {
+      chainOverrides = { ...chainOverrides, [step.key]: normalized };
+    }
+    confirmError = '';
+  }
+
+  function closeConfirmModal() {
+    if (isSaving) return;
+    isConfirmOpen = false;
+    confirmError = '';
+  }
+
+  async function handleConfirmCommit() {
+    if (!chainResult || !chainResult.canCommit) return;
+    const payload = buildBatchSavePayload(chainResult.steps, effectiveFiscalYear);
+
+    isSaving = true;
+    confirmError = '';
+    try {
+      await onSave(payload.length === 1 ? payload[0] : payload);
+      isConfirmOpen = false;
+      onClose();
+    } catch (err) {
+      confirmError = '保存に失敗しました: ' + (err?.message || err);
+    } finally {
+      isSaving = false;
+    }
+  }
+
   async function handleSubmit() {
     const normalizedStudentNo = normalizeIdentifierInput(formStudentNo).trim();
     const normalizedCardId = normalizeIdentifierInput(formCardId).trim();
     const normalizedName = normalizeNameInput(formName);
     const normalizedFurigana = normalizeNameInput(formFurigana);
+    const normalizedAdminNo = normalizeAdminNo(formAdminNo);
     formStudentNo = normalizedStudentNo;
     formCardId = normalizedCardId;
     formName = normalizedName;
     formFurigana = normalizedFurigana;
+    formAdminNo = normalizedAdminNo;
 
     if (!normalizedStudentNo) {
       formError = '学籍番号 / 職員番号は必須です';
@@ -178,21 +254,42 @@
       formError = '氏名は必須です';
       return;
     }
+    if (normalizedAdminNo !== '' && !/^[1-9]\d*$/.test(normalizedAdminNo)) {
+      formError = '登録番号 (No) は1以上の半角数字で入力してください';
+      return;
+    }
 
     const finalCardId = normalizedCardId || normalizedStudentNo;
     const userData = {
       cardId: finalCardId,
-      fiscalYear: currentFiscalYear,
+      fiscalYear: effectiveFiscalYear,
       studentNo: normalizedStudentNo,
       name: normalizedName,
       furigana: normalizedFurigana,
       gender: formGender,
       roleName: formRoleName,
       roleCode: Number(formRoleCode),
-      adminNo: formAdminNo.trim(),
+      adminNo: normalizedAdminNo,
       contact: formContact.trim(),
       purpose: formPurpose.trim()
     };
+
+    // 編集時に登録番号(No)が変更された場合、または新規/更新時に手動指定された場合は確認＆重複解消モーダルを開く
+    const adminNoChanged = mode === 'edit'
+      ? normalizedAdminNo !== originalAdminNo && normalizedAdminNo !== ''
+      : normalizedAdminNo !== '';
+
+    if (adminNoChanged) {
+      pendingRootDraft = {
+        ...userData,
+        oldAdminNo: originalAdminNo
+      };
+      chainOverrides = {};
+      confirmError = '';
+      formError = '';
+      isConfirmOpen = true;
+      return;
+    }
 
     isSaving = true;
     formError = '';
@@ -255,26 +352,46 @@
           </div>
         {/if}
 
-        <!-- 1. 学籍番号 / 職員番号 (必須) -->
-        <div>
-          <label for="form-student-no" class="block text-xs font-bold text-m3-on-surface-variant mb-1.5 ml-1">
-            学籍番号 / 職員番号 <span class="text-m3-error">*</span>
-          </label>
-          <input 
-            id="form-student-no"
-            type="text" 
-            bind:this={studentNoInput}
-            value={formStudentNo}
-            on:input={handleStudentNoInput}
-            on:compositionend={handleStudentNoInput}
-            on:blur={handleStudentNoCommit}
-            required 
-            autocapitalize="characters"
-            placeholder="例: A0012345" 
-            class="m3-input-outlined font-mono uppercase" 
-          />
-          <p class="text-[11px] text-m3-on-surface-variant/80 mt-1 ml-1">※アルファベットは入力時に自動で半角大文字へ変換して保存されます（カードID未入力時は照合に使用）</p>
+        <!-- 1. 学籍番号 / 職員番号 (必須) & 登録番号 (No) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label for="form-student-no" class="block text-xs font-bold text-m3-on-surface-variant mb-1.5 ml-1">
+              学籍番号 / 職員番号 <span class="text-m3-error">*</span>
+            </label>
+            <input
+              id="form-student-no"
+              type="text"
+              bind:this={studentNoInput}
+              value={formStudentNo}
+              on:input={handleStudentNoInput}
+              on:compositionend={handleStudentNoInput}
+              on:blur={handleStudentNoCommit}
+              required
+              autocapitalize="characters"
+              placeholder="例: A0012345"
+              class="m3-input-outlined font-mono uppercase"
+            />
+          </div>
+
+          <div>
+            <label for="form-admin-no" class="block text-xs font-bold text-m3-on-surface-variant mb-1.5 ml-1">
+              登録番号 (No)
+            </label>
+            <input
+              id="form-admin-no"
+              type="text"
+              inputmode="numeric"
+              value={formAdminNo}
+              on:input={handleAdminNoInput}
+              on:blur={handleAdminNoBlur}
+              placeholder={mode === 'edit' ? '例: 101' : '自動採番'}
+              class="m3-input-outlined font-mono"
+            />
+          </div>
         </div>
+        <p class="text-[11px] text-m3-on-surface-variant/80 -mt-2 ml-1">
+          ※学籍番号の英字は自動で大文字変換されます。登録番号を変更すると確認画面が開き、重複時は連鎖的に変更先を指定できます。
+        </p>
 
         <!-- 2. 氏名 (必須・単一フィールド＋DADSサポートテキスト＋IME確定後スペース正規化) -->
         <div>
@@ -403,6 +520,162 @@
       </form>
     </div>
   </div>
+
+  <!-- 登録番号 (No) 変更確認＆再帰的重複解消モーダル -->
+  {#if isConfirmOpen && chainResult}
+    <div
+      class="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 select-auto animate-fade"
+      on:click|self={closeConfirmModal}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-admin-no-title"
+        class="bg-m3-surface-container-lowest rounded-[28px] shadow-m3-3 border border-m3-outline-variant w-full max-w-xl overflow-hidden max-h-[88vh] flex flex-col select-text"
+        on:click|stopPropagation
+      >
+        <div class="px-6 pt-5 pb-4 border-b border-m3-outline-variant bg-m3-surface-container-low flex items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h4 id="confirm-admin-no-title" class="text-base font-bold text-m3-on-surface">
+                登録番号 (No) の変更確認
+              </h4>
+              {#if chainResult.hasCollisions}
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-m3-warning-container text-m3-on-warning-container">
+                  重複連鎖 {chainResult.steps.length}件
+                </span>
+              {:else}
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-m3-tertiary-container text-m3-on-tertiary-container">
+                  重複なし
+                </span>
+              {/if}
+            </div>
+            <p class="text-xs text-m3-on-surface-variant mt-0.5">
+              {#if chainResult.hasCollisions}
+                変更先の番号が既存ユーザーと重複しています。押し出されたユーザーの新しい番号を指定してください（さらに重複する場合は自動で下に続きます）。
+              {:else}
+                以下の内容で登録番号を変更します。問題なければ「保存」を押してください。
+              {/if}
+            </p>
+          </div>
+          <button
+            type="button"
+            on:click={closeConfirmModal}
+            aria-label="確認画面を閉じる"
+            class="dads-focus p-2 rounded-full text-m3-on-surface-variant hover:text-m3-on-surface hover:bg-m3-surface-container-high transition-colors duration-150"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="px-6 py-5 space-y-3 overflow-y-auto flex-1">
+          {#if confirmError}
+            <div role="alert" class="p-3 rounded-2xl bg-m3-error-container text-m3-on-error-container text-xs font-bold">
+              {confirmError}
+            </div>
+          {/if}
+
+          {#each chainResult.steps as step, idx (step.key)}
+            {@const suggestedFree = isFacultyUser(step.user) ? chainResult.nextFacultyFreeNo : chainResult.nextStudentFreeNo}
+            <div class="p-4 rounded-2xl border transition-colors duration-150 space-y-2.5 {step.error ? 'bg-m3-error-container/35 border-m3-error/50' : (step.isRoot ? 'bg-m3-primary-container/25 border-m3-primary/40' : 'bg-m3-surface-container-low border-m3-outline-variant')}">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {step.isRoot ? 'bg-m3-primary text-m3-on-primary' : 'bg-m3-warning-container text-m3-on-warning-container'}">
+                    {step.isRoot ? '編集対象' : `重複 #${idx}`}
+                  </span>
+                  <span class="font-bold text-xs text-m3-on-surface name-display">{step.user.name}</span>
+                  <span class="text-[11px] font-mono text-m3-on-surface-variant">{step.user.studentNo || step.user.cardId}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-m3-surface-container-high text-m3-on-surface-variant">
+                    {step.user.roleName || '学生'}
+                  </span>
+                </div>
+                <span class="text-xs font-mono text-m3-on-surface-variant">
+                  現在: <strong class="text-m3-on-surface">{step.oldAdminNo ? `No.${step.oldAdminNo}` : '新規'}</strong>
+                </span>
+              </div>
+
+              {#if !step.isRoot}
+                <p class="text-[11px] text-m3-on-warning-container font-medium">
+                  「<span class="name-display">{step.triggeredByName}</span>」の変更先（No.{step.triggeredByNo}）と重複しています。新しい番号を指定してください。
+                </p>
+              {/if}
+
+              <div class="flex flex-wrap items-center gap-2">
+                <label for={`chain-no-${idx}`} class="text-xs font-bold text-m3-on-surface-variant whitespace-nowrap">
+                  変更後 No:
+                </label>
+                <input
+                  id={`chain-no-${idx}`}
+                  type="text"
+                  inputmode="numeric"
+                  value={step.newAdminNo}
+                  on:input={(e) => handleChainStepInput(step, e.currentTarget.value)}
+                  placeholder="番号を入力"
+                  class="m3-input-outlined font-mono w-28 py-1.5"
+                />
+
+                {#if !step.isRoot}
+                  {#each chainResult.freedNos as freedNo (freedNo)}
+                    <button
+                      type="button"
+                      on:click={() => handleChainStepInput(step, freedNo)}
+                      aria-label={`${step.user.name}の新しい番号に空いた No.${freedNo} を設定`}
+                      class="m3-btn-tonal dads-target-xs"
+                    >
+                      No.{freedNo}
+                    </button>
+                  {/each}
+                  {#if !chainResult.freedNos.includes(suggestedFree)}
+                    <button
+                      type="button"
+                      on:click={() => handleChainStepInput(step, suggestedFree)}
+                      aria-label={`${step.user.name}の新しい番号に空き番号 No.${suggestedFree} を設定`}
+                      class="m3-btn-neutral dads-target-xs"
+                    >
+                      空き(No.{suggestedFree})
+                    </button>
+                  {/if}
+                {/if}
+              </div>
+
+              {#if step.error}
+                <p class="text-[11px] font-bold text-m3-error">{step.error}</p>
+              {/if}
+            </div>
+          {/each}
+        </div>
+
+        <div class="px-6 py-4 border-t border-m3-outline-variant/40 bg-m3-surface-container-low flex items-center justify-between gap-3">
+          <span class="text-xs text-m3-on-surface-variant font-medium">
+            更新対象: <strong class="text-m3-on-surface">{chainResult.steps.length}</strong> 件
+          </span>
+          <div class="flex items-center gap-2.5">
+            <button
+              type="button"
+              on:click={closeConfirmModal}
+              disabled={isSaving}
+              aria-disabled={isSaving}
+              class="m3-btn-neutral"
+            >
+              戻る
+            </button>
+            <button
+              type="button"
+              on:click={handleConfirmCommit}
+              disabled={isSaving || !chainResult.canCommit}
+              aria-disabled={isSaving || !chainResult.canCommit}
+              aria-label={`登録番号変更（${chainResult.steps.length}件）を確定して保存`}
+              class="m3-btn-filled px-6"
+            >
+              {isSaving ? '保存中...' : '保存'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
 {/if}
 
 <style>
