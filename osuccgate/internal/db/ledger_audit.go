@@ -137,35 +137,170 @@ func detectNormalBandMax(sortedNums []int) (normalMax int, specialBand []int) {
 	return unique[len(unique)-1], []int{}
 }
 
-// nextAutoAdminNoLocked 新規登録時の安全な自動採番値を返す (孤立した上位特別枠がある場合は通常帯の最大値+1を使用)
-func (m *DBManager) nextAutoAdminNoLocked(fy int) int {
-	rows, err := m.db.Query("SELECT admin_no FROM registered_users WHERE fiscal_year = ? AND admin_no != ''", fy)
+// isFacultyRole 教職員区分かどうかを判定する (role_code == 0 または role_name == "教職員")
+func isFacultyRole(roleCode int, roleName string) bool {
+	return roleCode == 0 || strings.TrimSpace(roleName) == "教職員"
+}
+
+const (
+	facultyAdminNoStart = 999
+	facultyAdminNoMin   = 900
+)
+
+// nextAutoAdminNoForRoleLocked 区分に応じた安全な自動採番値を返す
+// - 教職員: 999 からカウントダウン (999, 998, 997, ...)
+// - 学生・学生スタッフ: 教職員枠・孤立した特別枠を除いた通常帯の最大値 + 1
+func (m *DBManager) nextAutoAdminNoForRoleLocked(fy int, isFaculty bool) int {
+	rows, err := m.db.Query("SELECT admin_no, role_code, role_name FROM registered_users WHERE fiscal_year = ? AND admin_no != ''", fy)
 	if err != nil {
+		if isFaculty {
+			return facultyAdminNoStart
+		}
 		return 1
 	}
 	defer rows.Close()
 
-	var nums []int
+	var studentNums []int
 	present := make(map[int]bool)
 	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err == nil {
+		var s, roleName string
+		var roleCode int
+		if err := rows.Scan(&s, &roleCode, &roleName); err == nil {
 			if n, convErr := strconv.Atoi(strings.TrimSpace(s)); convErr == nil && n > 0 {
-				nums = append(nums, n)
 				present[n] = true
+				if !isFacultyRole(roleCode, roleName) && n < facultyAdminNoMin {
+					studentNums = append(studentNums, n)
+				}
 			}
 		}
 	}
-	if len(nums) == 0 {
-		return 1
+
+	if isFaculty {
+		candidate := facultyAdminNoStart
+		for candidate >= 1 && present[candidate] {
+			candidate--
+		}
+		if candidate < 1 {
+			candidate = facultyAdminNoStart + 1
+			for present[candidate] {
+				candidate++
+			}
+		}
+		return candidate
 	}
-	sort.Ints(nums)
-	normalMax, _ := detectNormalBandMax(nums)
+
+	if len(studentNums) == 0 {
+		candidate := 1
+		for present[candidate] {
+			candidate++
+		}
+		return candidate
+	}
+	sort.Ints(studentNums)
+	normalMax, _ := detectNormalBandMax(studentNums)
 	candidate := normalMax + 1
 	for present[candidate] {
 		candidate++
 	}
 	return candidate
+}
+
+// NextFacultyAdminNo 指定年度の教職員向け次の管理番号 (999カウントダウン) を取得
+func (m *DBManager) NextFacultyAdminNo(fiscalYears ...int) int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	fy := CurrentFiscalYear()
+	if len(fiscalYears) > 0 && fiscalYears[0] > 0 {
+		fy = fiscalYears[0]
+	}
+	return m.nextAutoAdminNoForRoleLocked(fy, true)
+}
+
+// migrateFacultyAdminNosLocked 既存の教職員で 900〜999 帯に配置されていないレコードを 999 からカウントダウンへ自動配置する
+func (m *DBManager) migrateFacultyAdminNosLocked() error {
+	fyRows, err := m.db.Query("SELECT DISTINCT fiscal_year FROM registered_users")
+	if err != nil {
+		return err
+	}
+	var years []int
+	for fyRows.Next() {
+		var fy int
+		if err := fyRows.Scan(&fy); err == nil && fy > 0 {
+			years = append(years, fy)
+		}
+	}
+	fyRows.Close()
+
+	for _, fy := range years {
+		rows, err := m.db.Query(`
+			SELECT card_id, admin_no, role_code, role_name
+			FROM registered_users
+			WHERE fiscal_year = ?
+			ORDER BY created_at ASC, CAST(admin_no AS INTEGER) ASC, rowid ASC
+		`, fy)
+		if err != nil {
+			return err
+		}
+
+		type facultyTarget struct {
+			cardID string
+		}
+		used := make(map[int]bool)
+		var toAssign []facultyTarget
+
+		for rows.Next() {
+			var cardID, adminNo, roleName string
+			var roleCode int
+			if scanErr := rows.Scan(&cardID, &adminNo, &roleCode, &roleName); scanErr != nil {
+				rows.Close()
+				return scanErr
+			}
+			n, convErr := strconv.Atoi(strings.TrimSpace(adminNo))
+			if isFacultyRole(roleCode, roleName) {
+				if convErr == nil && n >= facultyAdminNoMin && n <= facultyAdminNoStart && !used[n] {
+					used[n] = true
+				} else {
+					toAssign = append(toAssign, facultyTarget{cardID: cardID})
+				}
+			} else if convErr == nil && n > 0 {
+				used[n] = true
+			}
+		}
+		rows.Close()
+
+		if len(toAssign) == 0 {
+			continue
+		}
+
+		tx, err := m.db.Begin()
+		if err != nil {
+			return err
+		}
+		stmt, err := tx.Prepare("UPDATE registered_users SET admin_no = ? WHERE fiscal_year = ? AND card_id = ?")
+		if err != nil {
+			tx.Rollback()
+			return err
+		}
+		nextNo := facultyAdminNoStart
+		for _, target := range toAssign {
+			for nextNo >= 1 && used[nextNo] {
+				nextNo--
+			}
+			used[nextNo] = true
+			if _, err := stmt.Exec(strconv.Itoa(nextNo), fy, target.cardID); err != nil {
+				stmt.Close()
+				tx.Rollback()
+				return err
+			}
+			nextNo--
+		}
+		stmt.Close()
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DiagnoseLedger 指定年度の登録番号整合性を診断し、スポットチェック・二分探索用の整列済み一覧と照合履歴を返す
@@ -179,7 +314,7 @@ func (m *DBManager) DiagnoseLedger(fiscalYear int, maxNormalNo int) (*LedgerDiag
 	}
 
 	rows, err := m.db.Query(`
-		SELECT card_id, student_no, name, furigana, role_name, admin_no, created_at
+		SELECT card_id, student_no, name, furigana, role_name, role_code, admin_no, created_at
 		FROM registered_users
 		WHERE fiscal_year = ?
 		ORDER BY rowid ASC
@@ -203,11 +338,13 @@ func (m *DBManager) DiagnoseLedger(fiscalYear int, maxNormalNo int) (*LedgerDiag
 
 	adminNoCounts := make(map[string]int)
 	var numericUsers []LedgerSampleUser
-	var allNums []int
+	var studentNums []int
+	var facultyNums []int
 
 	for rows.Next() {
 		var u LedgerSampleUser
-		if err := rows.Scan(&u.CardID, &u.StudentNo, &u.Name, &u.Furigana, &u.RoleName, &u.AdminNo, &u.CreatedAt); err != nil {
+		var roleCode int
+		if err := rows.Scan(&u.CardID, &u.StudentNo, &u.Name, &u.Furigana, &u.RoleName, &roleCode, &u.AdminNo, &u.CreatedAt); err != nil {
 			return nil, err
 		}
 		diag.TotalUsers++
@@ -221,7 +358,11 @@ func (m *DBManager) DiagnoseLedger(fiscalYear int, maxNormalNo int) (*LedgerDiag
 		if n, convErr := strconv.Atoi(trimmed); convErr == nil && n > 0 {
 			u.AdminNoInt = n
 			numericUsers = append(numericUsers, u)
-			allNums = append(allNums, n)
+			if isFacultyRole(roleCode, u.RoleName) || n >= facultyAdminNoMin {
+				facultyNums = append(facultyNums, n)
+			} else {
+				studentNums = append(studentNums, n)
+			}
 		}
 	}
 	rows.Close()
@@ -252,26 +393,38 @@ func (m *DBManager) DiagnoseLedger(fiscalYear int, maxNormalNo int) (*LedgerDiag
 	})
 	diag.OrderedUsers = numericUsers
 
-	// 通常連番帯と特別枠の判定、および欠番の算出
-	sort.Ints(allNums)
+	// 通常連番帯と特別枠（教職員999カウントダウン枠含む）の判定、および欠番の算出
+	sort.Ints(studentNums)
+	specialSet := make(map[int]bool)
+	for _, n := range facultyNums {
+		specialSet[n] = true
+	}
+
 	normalMax := maxNormalNo
 	if normalMax > 0 {
-		for _, n := range allNums {
+		for _, n := range studentNums {
 			if n > normalMax {
-				if len(diag.SpecialBandNumbers) == 0 || diag.SpecialBandNumbers[len(diag.SpecialBandNumbers)-1] != n {
-					diag.SpecialBandNumbers = append(diag.SpecialBandNumbers, n)
-				}
+				specialSet[n] = true
 			}
 		}
 	} else {
-		var special []int
-		normalMax, special = detectNormalBandMax(allNums)
-		diag.SpecialBandNumbers = special
+		var detectedSpecial []int
+		normalMax, detectedSpecial = detectNormalBandMax(studentNums)
+		for _, n := range detectedSpecial {
+			specialSet[n] = true
+		}
 	}
+	for n := range specialSet {
+		diag.SpecialBandNumbers = append(diag.SpecialBandNumbers, n)
+	}
+	sort.Ints(diag.SpecialBandNumbers)
 	diag.NormalBandMax = normalMax
 
-	present := make(map[int]bool, len(allNums))
-	for _, n := range allNums {
+	present := make(map[int]bool, len(studentNums)+len(facultyNums))
+	for _, n := range studentNums {
+		present[n] = true
+	}
+	for _, n := range facultyNums {
 		present[n] = true
 	}
 	for n := 1; n <= normalMax; n++ {
@@ -410,7 +563,7 @@ func (m *DBManager) buildCompactionPlanLocked(fy int, startNo int, maxBound int)
 	}
 
 	rows, err := m.db.Query(`
-		SELECT card_id, student_no, name, admin_no, created_at, rowid
+		SELECT card_id, student_no, name, admin_no, role_code, role_name, created_at, rowid
 		FROM registered_users
 		WHERE fiscal_year = ?
 		ORDER BY rowid ASC
@@ -424,6 +577,8 @@ func (m *DBManager) buildCompactionPlanLocked(fy int, startNo int, maxBound int)
 		studentNo string
 		name      string
 		adminNo   string
+		roleCode  int
+		roleName  string
 		num       int
 		createdAt string
 		rowID     int64
@@ -431,7 +586,7 @@ func (m *DBManager) buildCompactionPlanLocked(fy int, startNo int, maxBound int)
 	var numericRows []rowItem
 	for rows.Next() {
 		var r rowItem
-		if scanErr := rows.Scan(&r.cardID, &r.studentNo, &r.name, &r.adminNo, &r.createdAt, &r.rowID); scanErr != nil {
+		if scanErr := rows.Scan(&r.cardID, &r.studentNo, &r.name, &r.adminNo, &r.roleCode, &r.roleName, &r.createdAt, &r.rowID); scanErr != nil {
 			rows.Close()
 			return nil, scanErr
 		}
@@ -459,7 +614,8 @@ func (m *DBManager) buildCompactionPlanLocked(fy int, startNo int, maxBound int)
 	var targets []rowItem
 	unchanged := 0
 	for _, r := range numericRows {
-		if r.num < startNo || (maxBound > 0 && r.num > maxBound) {
+		// 教職員枠（role_code==0 / 900〜999帯）は通常連番の前詰め対象から除外して保護する
+		if isFacultyRole(r.roleCode, r.roleName) || r.num < startNo || (maxBound > 0 && r.num > maxBound) {
 			fixedNums[r.num] = true
 			unchanged++
 		} else {

@@ -493,7 +493,7 @@
 
       {#if diagnosis.specialBandNumbers.length > 0}
         <div class="p-3 rounded-2xl bg-m3-secondary-container/60 text-xs text-m3-on-secondary-container">
-          <span class="font-bold">分離された特別番号帯:</span>
+          <span class="font-bold">教職員枠（999カウントダウン）・特別番号帯:</span>
           <span class="font-mono ml-1">{diagnosis.specialBandNumbers.join(', ')}</span>
           <span class="ml-1">（通常連番の欠番計算・前詰め対象から自動除外）</span>
         </div>

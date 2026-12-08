@@ -406,6 +406,11 @@ func (m *DBManager) createTables() error {
 		return err
 	}
 
+	// 既存DBの教職員（role_code=0）で 900〜999 帯以外に配置されている番号を 999 からカウントダウンへ自動配置
+	if err := m.migrateFacultyAdminNosLocked(); err != nil {
+		log.Printf("[DB] Warning: failed to migrate faculty admin_no countdown: %v", err)
+	}
+
 	return nil
 }
 
@@ -488,7 +493,16 @@ func (m *DBManager) GetAllUsers(fiscalYears ...int) ([]RegisteredUser, error) {
 		fy = fiscalYears[0]
 	}
 
-	query := `SELECT card_id, fiscal_year, name, furigana, gender, role_name, role_code, student_no, admin_no, purpose, contact, created_at, updated_at FROM registered_users WHERE fiscal_year = ? ORDER BY role_code ASC, student_no ASC, name ASC`
+	query := `
+		SELECT card_id, fiscal_year, name, furigana, gender, role_name, role_code, student_no, admin_no, purpose, contact, created_at, updated_at
+		FROM registered_users
+		WHERE fiscal_year = ?
+		ORDER BY
+			CASE WHEN CAST(admin_no AS INTEGER) > 0 THEN 0 ELSE 1 END ASC,
+			CAST(admin_no AS INTEGER) ASC,
+			created_at ASC,
+			rowid ASC
+	`
 	rows, err := m.db.Query(query, fy)
 	if err != nil {
 		return nil, err
@@ -518,7 +532,7 @@ func (m *DBManager) GetAllUsers(fiscalYears ...int) ([]RegisteredUser, error) {
 	return users, nil
 }
 
-// GetMaxAdminNo 既存ユーザーに設定されている管理番号の最大整数値を取得 (自動採番用)
+// GetMaxAdminNo 既存ユーザー（教職員の999カウントダウン枠を除く通常帯）に設定されている管理番号の最大整数値を取得 (自動採番用)
 func (m *DBManager) GetMaxAdminNo(fiscalYears ...int) (int, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -528,25 +542,32 @@ func (m *DBManager) GetMaxAdminNo(fiscalYears ...int) (int, error) {
 		fy = fiscalYears[0]
 	}
 
-	rows, err := m.db.Query("SELECT admin_no FROM registered_users WHERE fiscal_year = ? AND admin_no != ''", fy)
+	rows, err := m.db.Query("SELECT admin_no, role_code, role_name FROM registered_users WHERE fiscal_year = ? AND admin_no != ''", fy)
 	if err != nil {
 		return 0, err
 	}
 	defer rows.Close()
 
-	maxNo := 0
+	var nums []int
 	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err == nil {
+		var s, roleName string
+		var roleCode int
+		if err := rows.Scan(&s, &roleCode, &roleName); err == nil {
+			if isFacultyRole(roleCode, roleName) {
+				continue
+			}
 			s = strings.TrimSpace(s)
-			if n, err := strconv.Atoi(s); err == nil {
-				if n > maxNo {
-					maxNo = n
-				}
+			if n, err := strconv.Atoi(s); err == nil && n > 0 && n < facultyAdminNoMin {
+				nums = append(nums, n)
 			}
 		}
 	}
-	return maxNo, nil
+	if len(nums) == 0 {
+		return 0, nil
+	}
+	sort.Ints(nums)
+	normalMax, _ := detectNormalBandMax(nums)
+	return normalMax, nil
 }
 
 // GetAvailableFiscalYears 利用可能な年度一覧を降順で取得 (登録者または打刻ログが存在する年度 + 今年度)
@@ -607,16 +628,38 @@ func (m *DBManager) UpsertUser(u *RegisteredUser) error {
 		u.FiscalYear = CurrentFiscalYear()
 	}
 
-	// 管理番号が未指定の場合: 既存レコードなら現在の管理番号を維持し、新規登録なら通常帯の最大値+1を自動採番
-	if strings.TrimSpace(u.AdminNo) == "" {
-		var existingAdminNo string
-		if err := m.db.QueryRow("SELECT admin_no FROM registered_users WHERE card_id = ? AND fiscal_year = ?", u.CardID, u.FiscalYear).Scan(&existingAdminNo); err == nil && strings.TrimSpace(existingAdminNo) != "" {
-			u.AdminNo = strings.TrimSpace(existingAdminNo)
+	// 管理番号の自動採番・維持ルール:
+	// - 教職員 (role_code=0): 999 からカウントダウン (999, 998, 997, ...)
+	// - 学生・学生スタッフ: 通常帯の最大値 + 1
+	// - 既存レコードの編集時: 区分が変更されていなければ既存番号を維持、教職員⇔学生に区分変更された場合は新区分帯で再採番
+	isFaculty := isFacultyRole(u.RoleCode, u.RoleName)
+	var existingAdminNo, existingRoleName string
+	var existingRoleCode int
+	hasExisting := m.db.QueryRow(
+		"SELECT admin_no, role_code, role_name FROM registered_users WHERE card_id = ? AND fiscal_year = ?",
+		u.CardID, u.FiscalYear,
+	).Scan(&existingAdminNo, &existingRoleCode, &existingRoleName) == nil
+
+	trimmedAdminNo := strings.TrimSpace(u.AdminNo)
+	if hasExisting {
+		wasFaculty := isFacultyRole(existingRoleCode, existingRoleName)
+		existingTrimmed := strings.TrimSpace(existingAdminNo)
+		if wasFaculty != isFaculty && (trimmedAdminNo == "" || trimmedAdminNo == existingTrimmed) {
+			// 教職員⇔学生の区分変更時は新区分帯の番号へ自動切替
+			u.AdminNo = strconv.Itoa(m.nextAutoAdminNoForRoleLocked(u.FiscalYear, isFaculty))
+		} else if trimmedAdminNo == "" {
+			if existingTrimmed != "" {
+				u.AdminNo = existingTrimmed
+			} else {
+				u.AdminNo = strconv.Itoa(m.nextAutoAdminNoForRoleLocked(u.FiscalYear, isFaculty))
+			}
 		} else {
-			u.AdminNo = strconv.Itoa(m.nextAutoAdminNoLocked(u.FiscalYear))
+			u.AdminNo = trimmedAdminNo
 		}
+	} else if trimmedAdminNo == "" {
+		u.AdminNo = strconv.Itoa(m.nextAutoAdminNoForRoleLocked(u.FiscalYear, isFaculty))
 	} else {
-		u.AdminNo = strings.TrimSpace(u.AdminNo)
+		u.AdminNo = trimmedAdminNo
 	}
 
 	now := time.Now()

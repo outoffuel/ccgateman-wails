@@ -54,8 +54,8 @@
     }
   });
 
-  // ソート
-  let usersSortKey = 'roleCode';
+  // ソート（デフォルトは登録番号 No の昇順）
+  let usersSortKey = 'adminNo';
   let usersSortDir = 'asc';
 
   function handleSort(key) {
@@ -99,10 +99,11 @@
     if (userRoleFilter !== 'all' && u.roleName !== userRoleFilter) return false;
     if (userSearch.trim()) {
       const s = normalizeSearchText(userSearch);
+      const mNo = normalizeSearchText(u.adminNo).includes(s);
       const mName = normalizeSearchText(u.name).includes(s);
       const mId = normalizeSearchText(u.studentNo || u.cardId).includes(s);
       const mFuri = normalizeSearchText(u.furigana).includes(s);
-      if (!mName && !mId && !mFuri) return false;
+      if (!mNo && !mName && !mId && !mFuri) return false;
     }
     return true;
   });
@@ -183,7 +184,7 @@
       <input 
         type="text" 
         bind:value={userSearch}
-        placeholder="氏名、フリガナ、学籍番号で検索..." 
+        placeholder="No、氏名、フリガナ、学籍番号で検索..." 
         class="w-full text-xs pl-10 pr-4 py-2.5 rounded-full bg-m3-surface-container-high text-m3-on-surface placeholder:text-m3-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-m3-primary/30 transition"
       />
     </div>
