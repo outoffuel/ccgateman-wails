@@ -465,13 +465,23 @@ func (s *GateService) ImportUsersCSV(csvData []byte, fiscalYears ...int) (int, i
 		startIdx = 1
 	}
 
-	// 既存DBの管理番号の最大整数値を取得（自動採番・振り直し用）
+	// 既存DBの管理番号の最大整数値（通常帯）と教職員カウントダウン開始値を取得
 	currentMaxAdminNo := 0
+	nextFacultyNo := 999
+	usedNumbers := make(map[int]bool)
 	if s.dbManager != nil {
 		currentMaxAdminNo, _ = s.dbManager.GetMaxAdminNo(targetFY)
+		nextFacultyNo = s.dbManager.NextFacultyAdminNo(targetFY)
+		if existingUsers, err := s.dbManager.GetAllUsers(targetFY); err == nil {
+			for _, eu := range existingUsers {
+				if n, convErr := strconv.Atoi(strings.TrimSpace(eu.AdminNo)); convErr == nil && n > 0 {
+					usedNumbers[n] = true
+				}
+			}
+		}
 	}
 
-	// CSV内で指定されている既存の数値管理番号があれば最大値を把握
+	// CSV内で指定されている既存の数値管理番号を把握（教職員枠900以上は通常帯最大値に含めない）
 	for i := startIdx; i < len(rows); i++ {
 		row := rows[i]
 		if len(row) == 0 {
@@ -483,8 +493,11 @@ func (s *GateService) ImportUsersCSV(csvData []byte, fiscalYears ...int) (int, i
 		} else if !isHeader && 0 < len(row) {
 			aNoStr = strings.TrimSpace(row[0])
 		}
-		if n, err := strconv.Atoi(aNoStr); err == nil && n > currentMaxAdminNo {
-			currentMaxAdminNo = n
+		if n, err := strconv.Atoi(aNoStr); err == nil && n > 0 {
+			usedNumbers[n] = true
+			if n < 900 && n > currentMaxAdminNo {
+				currentMaxAdminNo = n
+			}
 		}
 	}
 
@@ -526,15 +539,6 @@ func (s *GateService) ImportUsersCSV(csvData []byte, fiscalYears ...int) (int, i
 			continue // IDが特定できない行はスキップ
 		}
 
-		// 管理番号がない場合はシステム側で自動連番採番
-		if adminNo == "" {
-			currentMaxAdminNo++
-			adminNo = strconv.Itoa(currentMaxAdminNo)
-		}
-
-		// 登録日のパース
-		createdAt := parseCustomDate(createdAtStr)
-
 		// 区分・ロールコードの解決 (0: 教職員, 1: 学生, 9: 学生スタッフ)
 		roleName := "学生"
 		roleCode := 1
@@ -550,6 +554,28 @@ func (s *GateService) ImportUsersCSV(csvData []byte, fiscalYears ...int) (int, i
 			roleName = "学生"
 			roleCode = 1
 		}
+
+		// 管理番号がない場合は区分に応じて自動採番（教職員: 999からカウントダウン、学生/スタッフ: 昇順連番）
+		if adminNo == "" {
+			if roleCode == 0 {
+				for nextFacultyNo >= 1 && usedNumbers[nextFacultyNo] {
+					nextFacultyNo--
+				}
+				usedNumbers[nextFacultyNo] = true
+				adminNo = strconv.Itoa(nextFacultyNo)
+				nextFacultyNo--
+			} else {
+				currentMaxAdminNo++
+				for usedNumbers[currentMaxAdminNo] {
+					currentMaxAdminNo++
+				}
+				usedNumbers[currentMaxAdminNo] = true
+				adminNo = strconv.Itoa(currentMaxAdminNo)
+			}
+		}
+
+		// 登録日のパース
+		createdAt := parseCustomDate(createdAtStr)
 
 		// 性別の正規化
 		genderNorm := ""

@@ -163,8 +163,8 @@ func TestGateService_CSVImportAndDualAuth(t *testing.T) {
 	if err != nil || u3 == nil {
 		t.Fatalf("Failed to get user 3: %v", err)
 	}
-	// 管理番号が空だったため 102 が自動採番されているはず
-	if u3.AdminNo != "102" || u3.RoleCode != 0 || u3.RoleName != "教職員" || u3.Purpose != "研究室利用" {
+	// 教職員かつ管理番号が空だったため 999 からカウントダウンで 999 が自動採番されているはず
+	if u3.AdminNo != "999" || u3.RoleCode != 0 || u3.RoleName != "教職員" || u3.Purpose != "研究室利用" {
 		t.Errorf("Unexpected user 3 data: %+v", u3)
 	}
 

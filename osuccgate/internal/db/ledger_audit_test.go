@@ -193,3 +193,71 @@ func TestLedgerAudit_DiagnoseCompactAndUndo(t *testing.T) {
 		t.Fatalf("expected 4 missing numbers restored, got %v", diagRestored.MissingNumbers)
 	}
 }
+
+func TestFacultyAdminNo_CountdownFrom999(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "faculty_countdown.db")
+	mgr, err := InitDB(dbPath)
+	if err != nil {
+		t.Fatalf("InitDB failed: %v", err)
+	}
+
+	// 教職員2名・学生2名を新規登録（admin_no 未指定）
+	if err := mgr.UpsertUser(&RegisteredUser{CardID: "T001", FiscalYear: 2026, StudentNo: "T001", Name: "教員 一郎", RoleName: "教職員", RoleCode: 0}); err != nil {
+		t.Fatalf("upsert T001: %v", err)
+	}
+	if err := mgr.UpsertUser(&RegisteredUser{CardID: "S001", FiscalYear: 2026, StudentNo: "S001", Name: "学生 一郎", RoleName: "学生", RoleCode: 1}); err != nil {
+		t.Fatalf("upsert S001: %v", err)
+	}
+	if err := mgr.UpsertUser(&RegisteredUser{CardID: "T002", FiscalYear: 2026, StudentNo: "T002", Name: "教員 二郎", RoleName: "教職員", RoleCode: 0}); err != nil {
+		t.Fatalf("upsert T002: %v", err)
+	}
+	if err := mgr.UpsertUser(&RegisteredUser{CardID: "S002", FiscalYear: 2026, StudentNo: "S002", Name: "学生 二郎", RoleName: "学生", RoleCode: 1}); err != nil {
+		t.Fatalf("upsert S002: %v", err)
+	}
+
+	t1, _ := mgr.GetUser("T001", 2026)
+	t2, _ := mgr.GetUser("T002", 2026)
+	s1, _ := mgr.GetUser("S001", 2026)
+	s2, _ := mgr.GetUser("S002", 2026)
+
+	if t1.AdminNo != "999" || t2.AdminNo != "998" {
+		t.Fatalf("expected faculty 999, 998; got %q, %q", t1.AdminNo, t2.AdminNo)
+	}
+	if s1.AdminNo != "1" || s2.AdminNo != "2" {
+		t.Fatalf("expected students 1, 2 (not 1000); got %q, %q", s1.AdminNo, s2.AdminNo)
+	}
+
+	// 既存DBの旧教職員番号 (296) を再起動時マイグレーションで 997 へ自動配置できること
+	if _, err := mgr.ImportUsers([]RegisteredUser{
+		{CardID: "T003", FiscalYear: 2026, StudentNo: "T003", Name: "教員 三郎", RoleName: "教職員", RoleCode: 0, AdminNo: "296"},
+	}, 2026); err != nil {
+		t.Fatalf("import legacy faculty: %v", err)
+	}
+	mgr.Close()
+
+	mgr2, err := InitDB(dbPath)
+	if err != nil {
+		t.Fatalf("re-InitDB failed: %v", err)
+	}
+	defer mgr2.Close()
+
+	t3, _ := mgr2.GetUser("T003", 2026)
+	if t3 == nil || t3.AdminNo != "997" {
+		t.Fatalf("expected migrated legacy faculty T003 -> 997, got %+v", t3)
+	}
+
+	// GetAllUsers が No 昇順 (1, 2, 997, 998, 999) で返ること
+	all, err := mgr2.GetAllUsers(2026)
+	if err != nil {
+		t.Fatalf("GetAllUsers failed: %v", err)
+	}
+	wantOrder := []string{"1", "2", "997", "998", "999"}
+	if len(all) != len(wantOrder) {
+		t.Fatalf("got %d users, want %d", len(all), len(wantOrder))
+	}
+	for i, w := range wantOrder {
+		if all[i].AdminNo != w {
+			t.Fatalf("all[%d].AdminNo=%q, want %q", i, all[i].AdminNo, w)
+		}
+	}
+}
