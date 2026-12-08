@@ -320,10 +320,14 @@
     isUserModalOpen = true;
   }
 
-  async function handleSaveUser(userData) {
-    // 常に今年度のデータとして登録/更新
-    userData.fiscalYear = currentFiscalYear;
-    await SaveUser(userData);
+  async function handleSaveUser(payload) {
+    const items = Array.isArray(payload) ? payload : [payload];
+    for (const userData of items) {
+      if (!userData.fiscalYear) {
+        userData.fiscalYear = currentFiscalYear;
+      }
+      await SaveUser(userData);
+    }
     await loadData(true);
   }
 
@@ -574,10 +578,12 @@
   </div>
 
   <!-- ユーザー登録・編集 モーダルウィンドウ -->
-  <UserModal 
+  <UserModal
     isOpen={isUserModalOpen}
     mode={modalMode}
     initialUser={selectedUserForEdit}
+    existingUsers={users}
+    fiscalYear={selectedFiscalYear}
     {currentFiscalYear}
     onClose={() => isUserModalOpen = false}
     onSave={handleSaveUser}
