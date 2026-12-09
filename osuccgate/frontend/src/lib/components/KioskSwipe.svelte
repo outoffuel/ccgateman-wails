@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { sounds } from '../audio.js';
+  import BusCountdownCard from './BusCountdownCard.svelte';
   import { ProcessSwipe } from '../../../wailsjs/go/main/App.js';
   import { EventsOn, EventsOff } from '../../../wailsjs/runtime/runtime.js';
 
@@ -114,7 +115,7 @@
 </script>
 
 <div 
-  class="h-screen w-full p-6 bg-m3-surface-container-low flex flex-col justify-center items-center relative cursor-pointer select-none overflow-y-auto"
+  class="h-screen w-full p-4 sm:p-6 bg-m3-surface-container-low flex flex-col justify-center items-center gap-4 relative cursor-pointer select-none overflow-y-auto"
   on:click={focusInput}
 >
   <!-- 右上の管理者画面切替ボタン (M3 × DADS: 簡潔ラベル + aria-label) -->
@@ -144,22 +145,22 @@
   />
 
   <!-- メイン M3 Surface Container Card -->
-  <div class="w-full max-w-3xl bg-m3-surface-container-lowest rounded-[32px] border border-m3-outline-variant shadow-m3-2 px-10 py-12 sm:px-14 sm:py-14 text-center">
+  <div class="w-full max-w-3xl bg-m3-surface-container-lowest rounded-[32px] border border-m3-outline-variant shadow-m3-2 px-8 py-8 sm:px-12 sm:py-10 text-center">
     <!-- ヘッダータイトル & サブタイトル -->
-    <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container text-xs font-bold tracking-wider uppercase mb-3">
+    <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-m3-primary-container/60 text-m3-on-primary-container text-xs font-bold tracking-wider uppercase mb-2.5">
       Create Center Gate System
     </div>
-    <h1 class="text-3xl sm:text-4xl font-extrabold text-m3-on-surface tracking-tight mb-8">
+    <h1 class="text-3xl sm:text-4xl font-extrabold text-m3-on-surface tracking-tight mb-6">
       入退室管理システム
     </h1>
 
-    <div id="display" class="min-h-[420px] flex flex-col justify-center items-center">
+    <div id="display" class="min-h-[320px] flex flex-col justify-center items-center">
       {#if status === 'idle'}
         <!-- 待機中画面 (M3 Clean Tonal State) -->
         <div id="content" class="animate-fade flex flex-col items-center w-full max-w-xl">
           <!-- ソフトなアイコンコンテナ -->
-          <div class="w-28 h-28 rounded-[28px] bg-m3-primary-container text-m3-primary flex items-center justify-center mb-8 shadow-m3-1">
-            <svg class="w-14 h-14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div class="w-24 h-24 rounded-[26px] bg-m3-primary-container text-m3-primary flex items-center justify-center mb-6 shadow-m3-1">
+            <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
             </svg>
           </div>
@@ -167,12 +168,12 @@
           <div class="text-3xl sm:text-5xl font-extrabold text-m3-on-surface tracking-tight leading-tight">
             学生証を通してください
           </div>
-          <div class="text-lg sm:text-2xl text-m3-on-surface-variant font-medium mt-4">
+          <div class="text-lg sm:text-xl text-m3-on-surface-variant font-medium mt-3">
             カードリーダーへタッチまたはスライドしてください
           </div>
 
           <!-- M3 Status Chip -->
-          <div class="mt-10 inline-flex items-center gap-2.5 px-5 py-2.5 rounded-full bg-m3-surface-container-low border border-m3-outline-variant/60 text-m3-on-surface-variant text-sm font-semibold">
+          <div class="mt-7 inline-flex items-center gap-2.5 px-5 py-2 rounded-full bg-m3-surface-container-low border border-m3-outline-variant/60 text-m3-on-surface-variant text-sm font-semibold">
             <span class="inline-block w-2.5 h-2.5 rounded-full bg-m3-tertiary animate-pulse"></span>
             <span>磁気カード / NFC (PaSoRi) 読み取り待機中</span>
           </div>
@@ -266,6 +267,9 @@
       {/if}
     </div>
   </div>
+
+  <!-- シャトルバス発車案内＆カウントダウン (方向切替後もHID読み取りフォーカスを維持) -->
+  <BusCountdownCard onInteraction={focusInput} />
 </div>
 
 <style>
