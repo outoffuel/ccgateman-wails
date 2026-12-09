@@ -50,6 +50,14 @@ export function GetAvailableFiscalYears() {
   return window['go']['main']['App']['GetAvailableFiscalYears']();
 }
 
+export function GetBusScheduleInfo() {
+  return window['go']['main']['App']['GetBusScheduleInfo']();
+}
+
+export function GetBusTimetable() {
+  return window['go']['main']['App']['GetBusTimetable']();
+}
+
 export function GetCurrentFiscalYear() {
   return window['go']['main']['App']['GetCurrentFiscalYear']();
 }
@@ -84,6 +92,14 @@ export function PreviewCompactAdminNos(arg1, arg2, arg3) {
 
 export function ProcessSwipe(arg1) {
   return window['go']['main']['App']['ProcessSwipe'](arg1);
+}
+
+export function RefreshBusScheduleInfo() {
+  return window['go']['main']['App']['RefreshBusScheduleInfo']();
+}
+
+export function RefreshBusTimetable() {
+  return window['go']['main']['App']['RefreshBusTimetable']();
 }
 
 export function SaveCSVContent(arg1, arg2) {
