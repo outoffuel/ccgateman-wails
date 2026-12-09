@@ -7,6 +7,7 @@ on:
       - master
     paths:
       - "wiki/**"
+      - ".github/workflows/sync-wiki.yml"
   workflow_dispatch:
 
 permissions:
@@ -14,36 +15,40 @@ permissions:
 
 jobs:
   sync-wiki:
-    name: Publish wiki/ to GitHub Wiki
+    name: Publish repo wiki/ directory to GitHub Wiki
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out repository (source: ./wiki/)
         uses: actions/checkout@v4
 
-      - name: Clone GitHub Wiki repository
+      - name: Verify local wiki/ source files
+        run: |
+          if [ ! -d "wiki" ] || [ -z "$(ls -A wiki/*.md 2>/dev/null)" ]; then
+            echo "::error::wiki/*.md files not found in repository."
+            exit 1
+          fi
+          echo "Publishing the following files from ./wiki/:"
+          ls -la wiki/*.md
+
+      - name: Publish ./wiki/ directly to GitHub Wiki
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           WIKI_URL="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.wiki.git"
-          if ! git clone "$WIKI_URL" wiki_repo; then
-            echo "::error::Failed to clone GitHub Wiki repository. Make sure Wikis are enabled in repository Settings and at least one initial page has been created in the Wiki tab."
-            exit 1
-          fi
 
-      - name: Sync markdown files
-        run: |
-          find wiki_repo -maxdepth 1 -type f -name '*.md' -delete
-          cp -f wiki/*.md wiki_repo/
+          rm -rf /tmp/wiki_publish
+          mkdir -p /tmp/wiki_publish
+          cp -f wiki/*.md /tmp/wiki_publish/
 
-      - name: Commit and push wiki updates
-        working-directory: wiki_repo
-        run: |
+          cd /tmp/wiki_publish
+          git init -b master
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          if git diff --cached --quiet; then
-            echo "No wiki changes to publish."
-            exit 0
+          git commit -m "docs(wiki): publish wiki/ from ${{ github.sha }}"
+
+          if ! git push --force "$WIKI_URL" master; then
+            echo "::error::Failed to push ./wiki/ to GitHub Wiki (${{ github.repository }}.wiki.git)."
+            echo "::error::GitHub only creates the Wiki endpoint after enabling Settings -> Features -> Wikis and saving at least one initial page in the Wiki tab."
+            exit 1
           fi
-          git commit -m "docs(wiki): sync wiki pages from ${{ github.sha }}"
-          git push origin HEAD
