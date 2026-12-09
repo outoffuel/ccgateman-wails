@@ -1,81 +1,83 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
-  import { BUS_DIRECTIONS, getBusStatus } from '../utils/busTimetable.js';
+  import { FALLBACK_BUS_TIMETABLE, getCampusToSuminodoBusStatus } from '../utils/busTimetable.js';
+  import { GetBusTimetable } from '../adminApi.js';
 
-  export let onInteraction = () => {};
-
-  let direction = 'up'; // デフォルトはキャンパス発「大学 ⇒ 住道」
+  let timetableData = FALLBACK_BUS_TIMETABLE;
   let now = new Date();
-  let timerId = null;
+  let clockTimer = null;
+  let syncTimer = null;
 
-  $: busInfo = getBusStatus(direction, now);
+  $: busInfo = getCampusToSuminodoBusStatus(now, timetableData);
 
-  function selectDirection(dir) {
-    direction = dir;
-    onInteraction();
+  async function loadTimetable() {
+    try {
+      const data = await GetBusTimetable();
+      if (data && data.weekday?.departures?.length > 0) {
+        timetableData = data;
+      }
+    } catch (err) {
+      console.warn('Failed to fetch bus timetable from backend (using fallback):', err);
+    }
+  }
+
+  function formatSyncLabel(info) {
+    if (!info) return '';
+    const datePart = info.fetchedAt ? info.fetchedAt.replace('T', ' ').slice(5, 16) : '';
+    if (info.sourceMode === 'official') {
+      return `大学公式同期済 (${datePart})`;
+    }
+    if (info.sourceMode === 'cache') {
+      return `公式キャッシュ (${datePart})`;
+    }
+    return '内蔵2026年度公式ダイヤ';
   }
 
   onMount(() => {
     now = new Date();
-    timerId = setInterval(() => {
+    loadTimetable();
+    // 起動直後のバックエンド公式取得完了を拾うため10秒後にも1度再取得、その後は1時間ごとに同期
+    const initFollowUp = setTimeout(loadTimetable, 10000);
+    clockTimer = setInterval(() => {
       now = new Date();
     }, 1000);
+    syncTimer = setInterval(loadTimetable, 60 * 60 * 1000);
+
+    return () => {
+      clearTimeout(initFollowUp);
+    };
   });
 
   onDestroy(() => {
-    if (timerId) clearInterval(timerId);
+    if (clockTimer) clearInterval(clockTimer);
+    if (syncTimer) clearInterval(syncTimer);
   });
 </script>
 
 <section
-  aria-label="シャトルバス発車案内"
+  aria-label="大学発JR住道駅行きシャトルバス発車案内"
   class="w-full max-w-3xl bg-m3-surface-container-lowest rounded-[28px] border border-m3-outline-variant shadow-m3-1 px-6 py-4 sm:px-8 sm:py-5 text-left"
 >
-  <!-- 上段: タイトル・現在時刻・ダイヤ種別・方向切替セグメント -->
+  <!-- 上段: 路線タイトル・ダイヤ種別・現在時刻 -->
   <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3.5 border-b border-m3-outline-variant/50">
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="w-8 h-8 rounded-xl bg-m3-primary-container text-m3-primary flex items-center justify-center shrink-0">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-m3-primary-container text-m3-primary flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 17h.01M16 17h.01M6 19v1a1 1 0 001 1h1a1 1 0 001-1v-1m6 0v1a1 1 0 001 1h1a1 1 0 001-1v-1M5 11h14M6 4h12a2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2z" />
         </svg>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-sm font-extrabold text-m3-on-surface tracking-tight">シャトルバス</span>
-        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {busInfo.scheduleType === 'sunday' ? 'bg-m3-error-container text-m3-on-error-container' : (busInfo.scheduleType === 'saturday' ? 'bg-m3-warning-container text-m3-on-warning-container' : 'bg-m3-secondary-container text-m3-on-secondary-container')}">
-          {busInfo.scheduleLabel}
+        <span class="text-sm sm:text-base font-extrabold text-m3-on-surface tracking-tight">
+          シャトルバス（大学発 ⇒ JR住道駅着）
         </span>
-        <span class="text-xs font-mono font-semibold text-m3-on-surface-variant tabular-nums">
-          {busInfo.dateLabel} {busInfo.timeLabel}
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {busInfo.scheduleType === 'sunday' ? 'bg-m3-error-container text-m3-on-error-container' : (busInfo.scheduleType === 'saturday' || busInfo.scheduleType === 'weekday_special' ? 'bg-m3-warning-container text-m3-on-warning-container' : 'bg-m3-secondary-container text-m3-on-secondary-container')}">
+          {busInfo.scheduleLabel}
         </span>
       </div>
     </div>
 
-    <!-- 方向切替 (M3 Segmented Control / 改行防止) -->
-    <div
-      role="tablist"
-      aria-label="バス運行方向"
-      class="inline-flex flex-nowrap shrink-0 rounded-full border border-m3-outline/60 overflow-hidden text-xs font-bold divide-x divide-m3-outline/50 bg-m3-surface-container-low"
-    >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={direction === 'up'}
-        aria-label="大学から住道駅方面の時刻表を表示"
-        on:click|stopPropagation={() => selectDirection('up')}
-        class="px-3.5 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {direction === 'up' ? 'bg-m3-primary text-m3-on-primary' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
-      >
-        {BUS_DIRECTIONS.up.shortLabel}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={direction === 'down'}
-        aria-label="住道駅から大学方面の時刻表を表示"
-        on:click|stopPropagation={() => selectDirection('down')}
-        class="px-3.5 py-1.5 whitespace-nowrap shrink-0 transition-colors duration-150 dads-focus {direction === 'down' ? 'bg-m3-primary text-m3-on-primary' : 'text-m3-on-surface-variant hover:bg-m3-surface-container-high'}"
-      >
-        {BUS_DIRECTIONS.down.shortLabel}
-      </button>
+    <div class="text-xs sm:text-sm font-mono font-bold text-m3-on-surface-variant tabular-nums">
+      {busInfo.dateLabel} {busInfo.timeLabel}
     </div>
   </div>
 
@@ -135,7 +137,8 @@
     </div>
   {/if}
 
-  <p class="text-[11px] text-m3-on-surface-variant/80 mt-2.5 text-right">
-    ※夏休み等の特別ダイヤには対応しておりません（通常・土曜ダイヤ基準）
-  </p>
+  <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-m3-on-surface-variant/80">
+    <span>※臨時・夏期運休日は大学公式日程表をご確認ください</span>
+    <span class="font-mono">{formatSyncLabel(busInfo)}</span>
+  </div>
 </section>

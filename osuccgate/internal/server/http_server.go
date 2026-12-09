@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"osuccgate/internal/bus"
 	"osuccgate/internal/db"
 	"osuccgate/internal/service"
 	"osuccgate/internal/updater"
@@ -28,6 +29,7 @@ type HTTPServer struct {
 	spaHandler  http.Handler
 	dbManager   *db.DBManager
 	gateService *service.GateService
+	busService  *bus.Service
 	updater     *updater.Updater
 	adminPin    string
 	appVersion  string
@@ -54,6 +56,12 @@ func NewHTTPServer(dbMgr *db.DBManager, gateSvc *service.GateService, port int, 
 		port:        port,
 		webAssets:   webAssets,
 	}
+}
+
+func (s *HTTPServer) SetBusService(busSvc *bus.Service) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.busService = busSvc
 }
 
 func (s *HTTPServer) Start() {
@@ -107,6 +115,7 @@ func (s *HTTPServer) buildMux() *http.ServeMux {
 
 	// APIルート
 	handleWithCORS("/api/health", s.handleHealth)
+	handleWithCORS("/api/bus/timetable", s.handleBusTimetable)
 	handleWithCORS("/api/auth/verify", s.handleVerifyPIN)
 	handleWithCORS("/api/fiscal-years", s.handleGetFiscalYears)
 	handleWithCORS("/api/stats", s.handleGetStats)
@@ -225,6 +234,21 @@ func (s *HTTPServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"version":   s.appVersion,
 		"uptimeSec": uptimeSec,
 	})
+}
+
+func (s *HTTPServer) handleBusTimetable(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.mu.Lock()
+	busSvc := s.busService
+	s.mu.Unlock()
+	if busSvc == nil {
+		s.jsonResponse(w, http.StatusOK, bus.DefaultTimetable())
+		return
+	}
+	s.jsonResponse(w, http.StatusOK, busSvc.GetTimetable())
 }
 
 func (s *HTTPServer) checkPIN(r *http.Request) bool {

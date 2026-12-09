@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"osuccgate/internal/bus"
 	"osuccgate/internal/db"
 	"osuccgate/internal/nfc"
 	"osuccgate/internal/server"
@@ -23,6 +24,7 @@ type App struct {
 	ctx         context.Context
 	dbManager   *db.DBManager
 	gateService *service.GateService
+	busService  *bus.Service
 	nfcReader   *nfc.NFCReader
 	httpServer  *server.HTTPServer
 	updater     *updater.Updater
@@ -158,13 +160,22 @@ func (a *App) startup(ctx context.Context) {
 	})
 	a.nfcReader.Start()
 
+	// 大学公式シャトルバス時刻表の定期同期サービス起動 (DBと同じディレクトリへキャッシュ保存)
+	busCachePath := filepath.Join(filepath.Dir(dbPath), "bus_timetable_cache.json")
+	a.busService = bus.NewService(busCachePath)
+	a.busService.Start()
+
 	// LAN向けWeb管理者サーバーの起動 (ポート 8080)
 	a.httpServer = server.NewHTTPServer(a.dbManager, a.gateService, 8080, a.adminPin, assets, a.updater, a.appVersion)
+	a.httpServer.SetBusService(a.busService)
 	a.httpServer.Start()
 
 	// 自動アップデート再起動の直前にHTTPサーバ(ポート8080)等を解放し、新プロセスとのポート競合を防止
 	if a.updater != nil {
 		a.updater.OnBeforeRestart = func() {
+			if a.busService != nil {
+				a.busService.Stop()
+			}
 			if a.gateService != nil {
 				a.gateService.StopScheduler()
 			}
@@ -189,6 +200,9 @@ func (a *App) beforeClose(ctx context.Context) (prevent bool) {
 
 // shutdown is called at application termination
 func (a *App) shutdown(ctx context.Context) {
+	if a.busService != nil {
+		a.busService.Stop()
+	}
 	if a.gateService != nil {
 		a.gateService.StopScheduler()
 	}
@@ -472,4 +486,22 @@ func (a *App) ApplyCompactAdminNos(fiscalYear int, startNo int, maxBound int) (*
 // UndoLastCompactAdminNos 直前の部分前詰めをスナップショットから復元する
 func (a *App) UndoLastCompactAdminNos(fiscalYear int) (*db.UndoCompactionResult, error) {
 	return a.dbManager.UndoLastCompactAdminNos(fiscalYear)
+}
+
+// GetBusTimetable 最新の大学発⇒JR住道駅シャトルバス時刻表を返す
+func (a *App) GetBusTimetable() *bus.TimetableData {
+	if a.busService == nil {
+		return bus.DefaultTimetable()
+	}
+	return a.busService.GetTimetable()
+}
+
+// RefreshBusTimetable 大学公式サイトから最新シャトルバス時刻表を即時取得する
+func (a *App) RefreshBusTimetable() (*bus.TimetableData, error) {
+	if a.busService == nil {
+		return bus.DefaultTimetable(), nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	return a.busService.RefreshNow(ctx)
 }

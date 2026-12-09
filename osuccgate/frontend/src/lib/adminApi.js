@@ -11,6 +11,7 @@ import {
   GetAllUsers as wailsGetAllUsers,
   GetAppVersion as wailsGetAppVersion,
   GetAvailableFiscalYears as wailsGetAvailableFiscalYears,
+  GetBusTimetable as wailsGetBusTimetable,
   GetCurrentFiscalYear as wailsGetCurrentFiscalYear,
   GetCurrentInsideUsers as wailsGetCurrentInsideUsers,
   GetDashboardStats as wailsGetDashboardStats,
@@ -19,6 +20,7 @@ import {
   ImportLogsCSV as wailsImportLogsCSV,
   ImportUsersCSV as wailsImportUsersCSV,
   PreviewCompactAdminNos as wailsPreviewCompactAdminNos,
+  RefreshBusTimetable as wailsRefreshBusTimetable,
   SaveCSVContent as wailsSaveCSVContent,
   SaveLedgerAudit as wailsSaveLedgerAudit,
   SaveUser as wailsSaveUser,
@@ -318,4 +320,14 @@ export function UndoLastCompactAdminNos(fiscalYear = 0) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fiscalYear })
   });
+}
+
+export function GetBusTimetable() {
+  if (isWailsAvailable()) return wailsGetBusTimetable();
+  return requestJSON('/api/bus/timetable');
+}
+
+export function RefreshBusTimetable() {
+  if (isWailsAvailable()) return wailsRefreshBusTimetable();
+  return requestJSON('/api/bus/timetable');
 }

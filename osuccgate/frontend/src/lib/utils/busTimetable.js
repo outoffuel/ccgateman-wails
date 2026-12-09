@@ -1,89 +1,87 @@
-// 大阪産業大学 シャトルバス時刻表 (2025/05/08 反映版 bus_all.js 準拠)
-// 形式: [時, 分] の昇順配列
+// 大阪産業大学 大学発 ⇒ JR住道駅行き シャトルバス時刻表
+// 既定データは 2026年度 大学公式サイト (https://www.osaka-sandai.ac.jp/campusmap/bus.html) 準拠。
+// 起動後は Go バックエンドが公式ページを定期取得・キャッシュした最新データで自動上書きされます。
 
-// 上り: 大学 ⇒ 住道 (平日・58便)
-const UP_WEEKDAY = [
-  [7, 35], [7, 45], [7, 55],
-  [8, 5], [8, 10], [8, 22], [8, 32], [8, 42],
-  [9, 0], [9, 15], [9, 35], [9, 40], [9, 45], [9, 50],
-  [10, 0], [10, 40], [10, 50],
-  [11, 0], [11, 30], [11, 45], [11, 55],
-  [12, 30],
-  [13, 5], [13, 20], [13, 35], [13, 45],
-  [14, 10], [14, 30], [14, 40],
-  [15, 0], [15, 20], [15, 40], [15, 55],
-  [16, 10], [16, 15], [16, 20], [16, 30], [16, 45], [16, 55],
-  [17, 10], [17, 25], [17, 40], [17, 50],
-  [18, 0], [18, 10], [18, 20], [18, 35], [18, 50],
-  [19, 5], [19, 20], [19, 40],
-  [20, 0], [20, 20], [20, 40], [20, 50],
-  [21, 10], [21, 25],
-  [22, 0]
-];
-
-// 上り: 大学 ⇒ 住道 (土曜・41便)
-const UP_SATURDAY = [
-  [7, 50],
-  [8, 5], [8, 32], [8, 50],
-  [9, 0], [9, 20], [9, 40], [9, 50],
-  [10, 10], [10, 30], [10, 50],
-  [11, 25], [11, 55],
-  [12, 15], [12, 30], [12, 45],
-  [13, 10], [13, 30], [13, 50],
-  [14, 20], [14, 30],
-  [15, 10], [15, 25], [15, 40],
-  [16, 0], [16, 20], [16, 40],
-  [17, 0], [17, 25], [17, 45],
-  [18, 15], [18, 35], [18, 50],
-  [19, 5], [19, 25], [19, 50],
-  [20, 0], [20, 15], [20, 35],
-  [21, 0], [21, 45]
-];
-
-// 下り: 住道 ⇒ 大学 (平日・59便)
-const DOWN_WEEKDAY = [
-  [7, 15], [7, 25], [7, 35], [7, 45], [7, 50],
-  [8, 5], [8, 15], [8, 25], [8, 30], [8, 35], [8, 40], [8, 50],
-  [9, 0], [9, 10], [9, 25], [9, 40],
-  [10, 0], [10, 5], [10, 10], [10, 15], [10, 25],
-  [11, 5], [11, 25], [11, 30],
-  [12, 0], [12, 10], [12, 20], [12, 55],
-  [13, 30], [13, 45],
-  [14, 0], [14, 10], [14, 35], [14, 55],
-  [15, 5], [15, 25], [15, 50],
-  [16, 5], [16, 20], [16, 30], [16, 35], [16, 40], [16, 50],
-  [17, 5], [17, 15], [17, 30], [17, 45],
-  [18, 0], [18, 10], [18, 20], [18, 30], [18, 40],
-  [19, 10], [19, 40],
-  [20, 0], [20, 20], [20, 40],
-  [21, 0], [21, 30]
-];
-
-// 下り: 住道 ⇒ 大学 (土曜・41便)
-const DOWN_SATURDAY = [
-  [7, 30], [7, 45],
-  [8, 15], [8, 30], [8, 40], [8, 55],
-  [9, 15], [9, 25], [9, 45],
-  [10, 5], [10, 15], [10, 35], [10, 55],
-  [11, 15], [11, 50],
-  [12, 20], [12, 40], [12, 55],
-  [13, 10], [13, 35], [13, 55],
-  [14, 15], [14, 45], [14, 55],
-  [15, 35], [15, 50],
-  [16, 5], [16, 20], [16, 40],
-  [17, 0], [17, 20], [17, 45],
-  [18, 5], [18, 35], [18, 55],
-  [19, 10], [19, 25], [19, 45],
-  [20, 10], [20, 25],
-  [21, 20]
-];
+export const FALLBACK_BUS_TIMETABLE = {
+  sourceUrl: 'https://www.osaka-sandai.ac.jp/campusmap/bus.html',
+  fetchedAt: '2026-04-01T00:00:00+09:00',
+  sourceMode: 'fallback',
+  weekday: {
+    title: '1-A.平日（月〜金）',
+    departures: [
+      { hour: 7, minute: 30 }, { hour: 7, minute: 45 }, { hour: 7, minute: 55 },
+      { hour: 8, minute: 0 }, { hour: 8, minute: 17 }, { hour: 8, minute: 32 }, { hour: 8, minute: 42 },
+      { hour: 9, minute: 0 }, { hour: 9, minute: 15 }, { hour: 9, minute: 35 }, { hour: 9, minute: 40 }, { hour: 9, minute: 45 }, { hour: 9, minute: 50 },
+      { hour: 10, minute: 0 }, { hour: 10, minute: 40 }, { hour: 10, minute: 50 },
+      { hour: 11, minute: 0 }, { hour: 11, minute: 30 }, { hour: 11, minute: 45 }, { hour: 11, minute: 55 },
+      { hour: 12, minute: 30 },
+      { hour: 13, minute: 5 }, { hour: 13, minute: 20 }, { hour: 13, minute: 35 }, { hour: 13, minute: 45 },
+      { hour: 14, minute: 10 }, { hour: 14, minute: 30 }, { hour: 14, minute: 40 },
+      { hour: 15, minute: 0 }, { hour: 15, minute: 20 }, { hour: 15, minute: 40 }, { hour: 15, minute: 55 },
+      { hour: 16, minute: 10 }, { hour: 16, minute: 15 }, { hour: 16, minute: 20 }, { hour: 16, minute: 30 }, { hour: 16, minute: 45 }, { hour: 16, minute: 55 },
+      { hour: 17, minute: 10 }, { hour: 17, minute: 25 }, { hour: 17, minute: 40 }, { hour: 17, minute: 50 },
+      { hour: 18, minute: 0 }, { hour: 18, minute: 15 }, { hour: 18, minute: 35 }, { hour: 18, minute: 50 },
+      { hour: 19, minute: 10 }, { hour: 19, minute: 25 }, { hour: 19, minute: 45 },
+      { hour: 20, minute: 15 }, { hour: 20, minute: 35 },
+      { hour: 21, minute: 0 }, { hour: 21, minute: 50 }
+    ]
+  },
+  weekdaySpecial: {
+    title: '1-B.平日特別ダイヤ（4/2〜5/1 および 9/24〜10/2）',
+    dateRanges: [
+      { startMonth: 4, startDay: 2, endMonth: 5, endDay: 1 },
+      { startMonth: 9, startDay: 24, endMonth: 10, endDay: 2 }
+    ],
+    departures: [
+      { hour: 7, minute: 30 }, { hour: 7, minute: 45 }, { hour: 7, minute: 55 },
+      { hour: 8, minute: 0 }, { hour: 8, minute: 17 }, { hour: 8, minute: 32 }, { hour: 8, minute: 42 },
+      { hour: 9, minute: 0 }, { hour: 9, minute: 15 }, { hour: 9, minute: 35 }, { hour: 9, minute: 40 }, { hour: 9, minute: 45 }, { hour: 9, minute: 50 },
+      { hour: 10, minute: 0 }, { hour: 10, minute: 40 }, { hour: 10, minute: 50 },
+      { hour: 11, minute: 0 }, { hour: 11, minute: 30 }, { hour: 11, minute: 45 }, { hour: 11, minute: 55 },
+      { hour: 12, minute: 30 }, { hour: 12, minute: 45 },
+      { hour: 13, minute: 5 }, { hour: 13, minute: 20 }, { hour: 13, minute: 35 }, { hour: 13, minute: 45 },
+      { hour: 14, minute: 10 }, { hour: 14, minute: 30 }, { hour: 14, minute: 35 }, { hour: 14, minute: 40 },
+      { hour: 15, minute: 0 }, { hour: 15, minute: 20 }, { hour: 15, minute: 35 }, { hour: 15, minute: 40 }, { hour: 15, minute: 55 },
+      { hour: 16, minute: 10 }, { hour: 16, minute: 15 }, { hour: 16, minute: 20 }, { hour: 16, minute: 25 }, { hour: 16, minute: 30 }, { hour: 16, minute: 45 }, { hour: 16, minute: 55 },
+      { hour: 17, minute: 10 }, { hour: 17, minute: 25 }, { hour: 17, minute: 40 }, { hour: 17, minute: 50 },
+      { hour: 18, minute: 0 }, { hour: 18, minute: 15 }, { hour: 18, minute: 35 }, { hour: 18, minute: 50 },
+      { hour: 19, minute: 10 }, { hour: 19, minute: 25 }, { hour: 19, minute: 45 },
+      { hour: 20, minute: 15 }, { hour: 20, minute: 35 },
+      { hour: 21, minute: 0 }, { hour: 21, minute: 50 }
+    ]
+  },
+  saturday: {
+    title: '2.土曜日',
+    departures: [
+      { hour: 8, minute: 5 }, { hour: 8, minute: 32 },
+      { hour: 9, minute: 5 }, { hour: 9, minute: 40 }, { hour: 9, minute: 50 },
+      { hour: 10, minute: 45 },
+      { hour: 11, minute: 5 }, { hour: 11, minute: 50 },
+      { hour: 12, minute: 0 }, { hour: 12, minute: 25 }, { hour: 12, minute: 50 },
+      { hour: 13, minute: 30 }, { hour: 13, minute: 40 },
+      { hour: 14, minute: 35 },
+      { hour: 15, minute: 10 }, { hour: 15, minute: 25 },
+      { hour: 16, minute: 15 }, { hour: 16, minute: 35 },
+      { hour: 17, minute: 0 }, { hour: 17, minute: 25 }, { hour: 17, minute: 55 },
+      { hour: 18, minute: 45 },
+      { hour: 19, minute: 10 }, { hour: 19, minute: 35 },
+      { hour: 20, minute: 10 }
+    ]
+  },
+  summer: {
+    title: '3.夏期限定ダイヤ',
+    departures: [
+      { hour: 8, minute: 20 }, { hour: 8, minute: 50 },
+      { hour: 9, minute: 20 }, { hour: 9, minute: 50 },
+      { hour: 10, minute: 20 }, { hour: 10, minute: 50 },
+      { hour: 15, minute: 0 }, { hour: 15, minute: 30 },
+      { hour: 16, minute: 0 }, { hour: 16, minute: 30 },
+      { hour: 17, minute: 0 }, { hour: 17, minute: 40 }
+    ]
+  }
+};
 
 const WEEKDAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
-
-export const BUS_DIRECTIONS = {
-  up: { id: 'up', label: '大学 ⇒ 住道', shortLabel: '大学⇒住道' },
-  down: { id: 'down', label: '住道 ⇒ 大学', shortLabel: '住道⇒大学' }
-};
 
 function pad2(n) {
   return String(Math.max(0, Math.floor(n))).padStart(2, '0');
@@ -115,44 +113,68 @@ export function formatNowClock(now) {
   };
 }
 
+export function isDateInRanges(now, dateRanges) {
+  if (!Array.isArray(dateRanges) || dateRanges.length === 0) return false;
+  const cur = (now.getMonth() + 1) * 100 + now.getDate();
+  return dateRanges.some((r) => {
+    const start = r.startMonth * 100 + r.startDay;
+    const end = r.endMonth * 100 + r.endDay;
+    return cur >= start && cur <= end;
+  });
+}
+
 /**
- * 指定日時・方向におけるシャトルバス運行ステータスを算出する
- * @param {'up' | 'down'} direction 'up': 大学⇒住道, 'down': 住道⇒大学
+ * 大学発 ⇒ JR住道駅着 の現在運行ステータスを算出する
  * @param {Date} now 現在日時
+ * @param {Object} timetableData バックエンド取得またはフォールバックの時刻表データ
  */
-export function getBusStatus(direction = 'up', now = new Date()) {
+export function getCampusToSuminodoBusStatus(now = new Date(), timetableData = FALLBACK_BUS_TIMETABLE) {
+  const data = (timetableData && timetableData.weekday?.departures?.length > 0)
+    ? timetableData
+    : FALLBACK_BUS_TIMETABLE;
+
   const day = now.getDay(); // 0: 日, 1..5: 平日, 6: 土
   const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
   const clock = formatNowClock(now);
 
   if (day === 0) {
     return {
-      direction,
       scheduleType: 'sunday',
       scheduleLabel: '日曜運休',
-      status: 'no_service', // 'operating' | 'finished' | 'no_service'
-      statusText: '本日の運行はありません',
+      status: 'no_service',
+      statusText: '本日の運行はありません（日曜運休）',
       nextTime: null,
       nextNextTime: null,
       remainingSec: 0,
       countdownText: '--:--:--',
       isLastBus: false,
       isDepartingSoon: false,
+      sourceMode: data.sourceMode || 'fallback',
+      fetchedAt: data.fetchedAt || '',
       ...clock
     };
   }
 
-  const isSat = day === 6;
-  const table = direction === 'down'
-    ? (isSat ? DOWN_SATURDAY : DOWN_WEEKDAY)
-    : (isSat ? UP_SATURDAY : UP_WEEKDAY);
-  const scheduleType = isSat ? 'saturday' : 'weekday';
-  const scheduleLabel = isSat ? '土曜ダイヤ' : '平日ダイヤ';
+  let scheduleType = 'weekday';
+  let scheduleLabel = '平日ダイヤ';
+  let departures = data.weekday?.departures || [];
 
-  // 現在時刻より後の最初の便を検索
+  if (day === 6) {
+    scheduleType = 'saturday';
+    scheduleLabel = '土曜ダイヤ';
+    departures = data.saturday?.departures || [];
+  } else if (
+    data.weekdaySpecial?.departures?.length > 0 &&
+    isDateInRanges(now, data.weekdaySpecial.dateRanges)
+  ) {
+    scheduleType = 'weekday_special';
+    scheduleLabel = '平日特別ダイヤ';
+    departures = data.weekdaySpecial.departures;
+  }
+
   let nextIdx = -1;
-  for (let i = 0; i < table.length; i++) {
-    const depSec = table[i][0] * 3600 + table[i][1] * 60;
+  for (let i = 0; i < departures.length; i++) {
+    const depSec = departures[i].hour * 3600 + departures[i].minute * 60;
     if (depSec > nowSec) {
       nextIdx = i;
       break;
@@ -161,7 +183,6 @@ export function getBusStatus(direction = 'up', now = new Date()) {
 
   if (nextIdx === -1) {
     return {
-      direction,
       scheduleType,
       scheduleLabel,
       status: 'finished',
@@ -172,30 +193,33 @@ export function getBusStatus(direction = 'up', now = new Date()) {
       countdownText: '--:--:--',
       isLastBus: false,
       isDepartingSoon: false,
+      sourceMode: data.sourceMode || 'fallback',
+      fetchedAt: data.fetchedAt || '',
       ...clock
     };
   }
 
-  const [nextH, nextM] = table[nextIdx];
-  const nextDepSec = nextH * 3600 + nextM * 60;
+  const nextDep = departures[nextIdx];
+  const nextDepSec = nextDep.hour * 3600 + nextDep.minute * 60;
   const remainingSec = Math.max(0, nextDepSec - nowSec);
-  const hasNextNext = nextIdx + 1 < table.length;
+  const hasNextNext = nextIdx + 1 < departures.length;
   const nextNextTime = hasNextNext
-    ? formatBusTime(table[nextIdx + 1][0], table[nextIdx + 1][1])
+    ? formatBusTime(departures[nextIdx + 1].hour, departures[nextIdx + 1].minute)
     : null;
 
   return {
-    direction,
     scheduleType,
     scheduleLabel,
     status: 'operating',
     statusText: `残り ${formatCountdownHMS(remainingSec)}`,
-    nextTime: formatBusTime(nextH, nextM),
+    nextTime: formatBusTime(nextDep.hour, nextDep.minute),
     nextNextTime,
     remainingSec,
     countdownText: formatCountdownHMS(remainingSec),
     isLastBus: !hasNextNext,
-    isDepartingSoon: remainingSec > 0 && remainingSec <= 300, // 5分以内
+    isDepartingSoon: remainingSec > 0 && remainingSec <= 300,
+    sourceMode: data.sourceMode || 'fallback',
+    fetchedAt: data.fetchedAt || '',
     ...clock
   };
 }

@@ -268,8 +268,8 @@
     </div>
   </div>
 
-  <!-- シャトルバス発車案内＆カウントダウン (方向切替後もHID読み取りフォーカスを維持) -->
-  <BusCountdownCard onInteraction={focusInput} />
+  <!-- シャトルバス発車案内＆カウントダウン (大学発 ⇒ JR住道駅着・大学公式自動同期) -->
+  <BusCountdownCard />
 </div>
 
 <style>
