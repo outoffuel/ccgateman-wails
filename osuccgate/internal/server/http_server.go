@@ -116,6 +116,7 @@ func (s *HTTPServer) buildMux() *http.ServeMux {
 	// APIルート
 	handleWithCORS("/api/health", s.handleHealth)
 	handleWithCORS("/api/bus/timetable", s.handleBusTimetable)
+	handleWithCORS("/api/bus/refresh", s.handleRefreshBusTimetable)
 	handleWithCORS("/api/auth/verify", s.handleVerifyPIN)
 	handleWithCORS("/api/fiscal-years", s.handleGetFiscalYears)
 	handleWithCORS("/api/stats", s.handleGetStats)
@@ -249,6 +250,36 @@ func (s *HTTPServer) handleBusTimetable(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.jsonResponse(w, http.StatusOK, busSvc.GetTimetable())
+}
+
+func (s *HTTPServer) handleRefreshBusTimetable(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.checkPIN(r) {
+		http.Error(w, "Unauthorized PIN", http.StatusUnauthorized)
+		return
+	}
+	s.mu.Lock()
+	busSvc := s.busService
+	s.mu.Unlock()
+	if busSvc == nil {
+		s.jsonResponse(w, http.StatusOK, bus.DefaultTimetable())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	data, err := busSvc.RefreshManual(ctx)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, bus.ErrRefreshCooldown) {
+			status = http.StatusTooManyRequests
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+	s.jsonResponse(w, http.StatusOK, data)
 }
 
 func (s *HTTPServer) checkPIN(r *http.Request) bool {

@@ -2,11 +2,14 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const sampleOfficialHTML = `
@@ -112,5 +115,86 @@ func TestParseOfficialHTML_AndCachePersistence(t *testing.T) {
 	loaded := svc2.GetTimetable()
 	if loaded.SourceMode != "cache" || len(loaded.Weekday.Departures) != 9 {
 		t.Fatalf("expected cache restore, got mode=%s weekday=%d", loaded.SourceMode, len(loaded.Weekday.Departures))
+	}
+}
+
+func TestService_TTLSkipNoImmediateRetryJitterAndManualCooldown(t *testing.T) {
+	var hits int32
+	failMode := false
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		if failMode {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(sampleOfficialHTML))
+	}))
+	defer ts.Close()
+
+	cacheFile := filepath.Join(t.TempDir(), "bus_timetable_cache.json")
+
+	// 1. まず正常キャッシュを作成
+	seedSvc := NewService(cacheFile)
+	seedSvc.sourceURL = ts.URL
+	if _, err := seedSvc.RefreshNow(context.Background()); err != nil {
+		t.Fatalf("seed RefreshNow failed: %v", err)
+	}
+	if atomic.LoadInt32(&hits) != 1 {
+		t.Fatalf("expected 1 hit after seed, got %d", hits)
+	}
+
+	// 1. TTL (24h) 内のキャッシュがある状態で Start() しても起動時HTTP取得がスキップされること
+	svcFresh := NewService(cacheFile)
+	svcFresh.sourceURL = ts.URL
+	svcFresh.syncEvery = 24 * time.Hour
+	svcFresh.maxJitter = 30 * time.Minute
+	wait := svcFresh.initialWaitDuration(time.Now())
+	if wait <= 23*time.Hour {
+		t.Fatalf("expected initialWaitDuration > 23h for fresh cache, got %v", wait)
+	}
+	svcFresh.Start()
+	time.Sleep(120 * time.Millisecond)
+	svcFresh.Stop()
+	if atomic.LoadInt32(&hits) != 1 {
+		t.Fatalf("expected startup fetch to be skipped when cache is fresh, got hits=%d", hits)
+	}
+
+	// 2. 失敗時は連続リトライせず1回で止まること
+	failMode = true
+	emptyCache := filepath.Join(t.TempDir(), "empty_cache.json")
+	svcFail := NewService(emptyCache)
+	svcFail.sourceURL = ts.URL
+	svcFail.syncEvery = 24 * time.Hour
+	svcFail.maxJitter = 0
+	svcFail.Start()
+	time.Sleep(200 * time.Millisecond)
+	svcFail.Stop()
+	if atomic.LoadInt32(&hits) != 2 {
+		t.Fatalf("expected exactly 1 failed attempt without immediate retry (total hits=2), got %d", hits)
+	}
+
+	// 3. ジッターが [0, maxJitter) の範囲内に収まること
+	for i := 0; i < 20; i++ {
+		j := randomJitter(30 * time.Minute)
+		if j < 0 || j >= 30*time.Minute {
+			t.Fatalf("jitter out of range: %v", j)
+		}
+	}
+
+	// 4. 手動更新クールダウン（連打防止）
+	failMode = false
+	svcManual := NewService(filepath.Join(t.TempDir(), "manual_cache.json"))
+	svcManual.sourceURL = ts.URL
+	svcManual.manualCooldown = 5 * time.Minute
+	if _, err := svcManual.RefreshManual(context.Background()); err != nil {
+		t.Fatalf("first RefreshManual failed: %v", err)
+	}
+	hitsBefore := atomic.LoadInt32(&hits)
+	if _, err := svcManual.RefreshManual(context.Background()); !errors.Is(err, ErrRefreshCooldown) {
+		t.Fatalf("expected ErrRefreshCooldown on immediate second manual refresh, got %v", err)
+	}
+	if atomic.LoadInt32(&hits) != hitsBefore {
+		t.Fatalf("cooldown refresh should not hit server! hits before=%d after=%d", hitsBefore, atomic.LoadInt32(&hits))
 	}
 }

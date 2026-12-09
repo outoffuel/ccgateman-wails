@@ -2,7 +2,10 @@ package bus
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -19,9 +22,14 @@ import (
 )
 
 const (
-	OfficialBusPageURL = "https://www.osaka-sandai.ac.jp/campusmap/bus.html"
-	defaultSyncEvery   = 6 * time.Hour
+	OfficialBusPageURL    = "https://www.osaka-sandai.ac.jp/campusmap/bus.html"
+	defaultSyncEvery      = 24 * time.Hour
+	defaultMaxJitter      = 30 * time.Minute
+	defaultManualCooldown = 5 * time.Minute
 )
+
+// ErrRefreshCooldown 手動更新の連打防止クールダウン中エラー
+var ErrRefreshCooldown = errors.New("bus timetable refresh cooldown active")
 
 // DepartureTime 発車時刻 (時・分)
 type DepartureTime struct {
@@ -58,13 +66,16 @@ type TimetableData struct {
 
 // Service 公式バス時刻表の定期取得・ローカルキャッシュ管理
 type Service struct {
-	mu         sync.RWMutex
-	data       *TimetableData
-	sourceURL  string
-	cachePath  string
-	httpClient *http.Client
-	syncEvery  time.Duration
-	cancel     context.CancelFunc
+	mu                sync.RWMutex
+	data              *TimetableData
+	sourceURL         string
+	cachePath         string
+	httpClient        *http.Client
+	syncEvery         time.Duration
+	maxJitter         time.Duration
+	manualCooldown    time.Duration
+	lastManualAttempt time.Time
+	cancel            context.CancelFunc
 }
 
 // NewService 時刻表サービスを初期化（既存キャッシュがあれば即座に読み込み、無ければ2026年度公式フォールバックを使用）
@@ -75,8 +86,10 @@ func NewService(cachePath string) *Service {
 		httpClient: &http.Client{
 			Timeout: 20 * time.Second,
 		},
-		syncEvery: defaultSyncEvery,
-		data:      DefaultTimetable(),
+		syncEvery:      defaultSyncEvery,
+		maxJitter:      defaultMaxJitter,
+		manualCooldown: defaultManualCooldown,
+		data:           DefaultTimetable(),
 	}
 	if cached, err := s.loadCache(); err == nil && isValidTimetable(cached) {
 		cached.SourceMode = "cache"
@@ -86,7 +99,37 @@ func NewService(cachePath string) *Service {
 	return s
 }
 
-// Start 起動直後の非同期取得および定期更新ループを開始
+// nextWaitDuration 24時間TTL＋微小ジッターを考慮した次回取得までの待機時間を算出する
+func (s *Service) initialWaitDuration(now time.Time) time.Duration {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.data != nil && (s.data.SourceMode == "cache" || s.data.SourceMode == "official") && s.data.FetchedAt != "" {
+		if fetchedAt, err := time.Parse(time.RFC3339, s.data.FetchedAt); err == nil {
+			age := now.Sub(fetchedAt)
+			if age >= 0 && age < s.syncEvery {
+				// 1. キャッシュTTL内は起動時HTTP取得をスキップし、有効期限切れ後＋ジッターで次回実行
+				return (s.syncEvery - age) + randomJitter(s.maxJitter)
+			}
+		}
+	}
+	// キャッシュ未存在または期限切れ時は起動直後に1回のみ取得（失敗しても即リトライしない）
+	return 0
+}
+
+func randomJitter(max time.Duration) time.Duration {
+	if max <= 0 {
+		return 0
+	}
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return max / 2
+	}
+	v := binary.LittleEndian.Uint64(b[:])
+	return time.Duration(v % uint64(max))
+}
+
+// Start 24時間TTL・ジッター・失敗時リトライなし方針で定期更新ループを開始
 func (s *Service) Start() {
 	s.mu.Lock()
 	if s.cancel != nil {
@@ -95,32 +138,64 @@ func (s *Service) Start() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
-	interval := s.syncEvery
 	s.mu.Unlock()
 
 	go func() {
-		// 起動直後に最新公式ページを取得
-		initCtx, initCancel := context.WithTimeout(ctx, 25*time.Second)
-		if _, err := s.RefreshNow(initCtx); err != nil {
-			log.Printf("[Bus] Initial official timetable sync failed (using cached/fallback): %v", err)
+		wait := s.initialWaitDuration(time.Now())
+		if wait > 0 {
+			log.Printf("[Bus] Cache is fresh within TTL (%v). Skipping startup fetch; next sync in %v", s.syncEvery, wait.Round(time.Second))
 		}
-		initCancel()
 
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
 		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				reqCtx, reqCancel := context.WithTimeout(ctx, 25*time.Second)
-				if _, err := s.RefreshNow(reqCtx); err != nil {
-					log.Printf("[Bus] Periodic official timetable sync failed (keeping current data): %v", err)
+			if wait > 0 {
+				timer := time.NewTimer(wait)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return
+				case <-timer.C:
 				}
-				reqCancel()
 			}
+			if ctx.Err() != nil {
+				return
+			}
+
+			reqCtx, reqCancel := context.WithTimeout(ctx, 25*time.Second)
+			if _, err := s.RefreshNow(reqCtx); err != nil {
+				// 2. 失敗時は連続リトライせず既存キャッシュ/フォールバックを維持し、次回定期サイクルまで待機
+				log.Printf("[Bus] Official timetable sync failed (no immediate retry; keeping current data): %v", err)
+			}
+			reqCancel()
+
+			// 3. 複数台集中を避けるため 24時間 + 微小ジッター (最大30分) を次回待機時間とする
+			s.mu.RLock()
+			base := s.syncEvery
+			jitter := randomJitter(s.maxJitter)
+			s.mu.RUnlock()
+			wait = base + jitter
 		}
 	}()
+}
+
+// RefreshManual 管理メニューからの手動更新（連打防止クールダウン付き）
+func (s *Service) RefreshManual(ctx context.Context) (*TimetableData, error) {
+	now := time.Now()
+	s.mu.Lock()
+	if s.manualCooldown > 0 && !s.lastManualAttempt.IsZero() {
+		elapsed := now.Sub(s.lastManualAttempt)
+		if elapsed < s.manualCooldown {
+			rem := (s.manualCooldown - elapsed).Round(time.Second)
+			if rem < time.Second {
+				rem = time.Second
+			}
+			s.mu.Unlock()
+			return s.GetTimetable(), fmt.Errorf("%w: 連続更新防止のため、あと %d 秒お待ちください", ErrRefreshCooldown, int(rem.Seconds()))
+		}
+	}
+	s.lastManualAttempt = now
+	s.mu.Unlock()
+
+	return s.RefreshNow(ctx)
 }
 
 // Stop 定期更新ループを停止

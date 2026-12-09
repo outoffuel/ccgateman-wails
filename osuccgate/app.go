@@ -496,12 +496,12 @@ func (a *App) GetBusTimetable() *bus.TimetableData {
 	return a.busService.GetTimetable()
 }
 
-// RefreshBusTimetable 大学公式サイトから最新シャトルバス時刻表を即時取得する
+// RefreshBusTimetable 大学公式サイトから最新シャトルバス時刻表を手動取得する（連打防止クールダウン付き）
 func (a *App) RefreshBusTimetable() (*bus.TimetableData, error) {
 	if a.busService == nil {
 		return bus.DefaultTimetable(), nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	return a.busService.RefreshNow(ctx)
+	return a.busService.RefreshManual(ctx)
 }

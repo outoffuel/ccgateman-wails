@@ -329,5 +329,5 @@ export function GetBusTimetable() {
 
 export function RefreshBusTimetable() {
   if (isWailsAvailable()) return wailsRefreshBusTimetable();
-  return requestJSON('/api/bus/timetable');
+  return requestJSON('/api/bus/refresh', { method: 'POST', timeoutMs: 30000 });
 }

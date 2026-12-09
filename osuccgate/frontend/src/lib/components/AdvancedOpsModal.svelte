@@ -11,7 +11,9 @@
     ImportLogsCSV,
     GetAppVersion,
     CheckUpdate,
-    ApplyUpdate
+    ApplyUpdate,
+    GetBusTimetable,
+    RefreshBusTimetable
   } from '../adminApi.js';
 
   export let selectedFiscalYear = new Date().getFullYear();
@@ -35,6 +37,12 @@
   let updateInfo = null;
   let updateCheckMessage = '';
 
+  // シャトルバス時刻表同期状態
+  let busTimetable = null;
+  let isRefreshingBus = false;
+  let busMessage = '';
+  let busIsError = false;
+
   onMount(async () => {
     try {
       const v = await GetAppVersion();
@@ -42,7 +50,30 @@
     } catch (e) {
       console.warn('Failed to get app version:', e);
     }
+    try {
+      busTimetable = await GetBusTimetable();
+    } catch (e) {
+      console.warn('Failed to get bus timetable:', e);
+    }
   });
+
+  async function handleRefreshBusTimetable() {
+    isRefreshingBus = true;
+    busMessage = '';
+    busIsError = false;
+    try {
+      const updated = await RefreshBusTimetable();
+      if (updated) {
+        busTimetable = updated;
+        busMessage = `大学公式ページから最新時刻表を取得しました（平日 ${updated.weekday?.departures?.length ?? 0}便 / 土曜 ${updated.saturday?.departures?.length ?? 0}便）。`;
+      }
+    } catch (err) {
+      busIsError = true;
+      busMessage = String(err?.message || err).replace(/^bus timetable refresh cooldown active:\s*/i, '');
+    } finally {
+      isRefreshingBus = false;
+    }
+  }
 
   async function handleCheckUpdate() {
     isCheckingUpdate = true;
@@ -363,6 +394,48 @@
               </button>
               <span class="text-xs font-mono font-bold text-m3-primary">対象: {updateInfo.version}</span>
             {/if}
+          </div>
+        </div>
+
+        <!-- 0b. シャトルバス時刻表の手動同期 -->
+        <div class="p-5 bg-m3-surface-container-low rounded-3xl border border-m3-outline-variant/60 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="font-bold text-m3-on-surface text-sm flex items-center gap-2">
+              <span>🚌</span> シャトルバス時刻表（大学公式同期）
+            </div>
+            {#if busTimetable}
+              <div class="text-[11px] font-mono font-bold px-3 py-1 rounded-full bg-m3-secondary-container text-m3-on-secondary-container">
+                {busTimetable.sourceMode === 'official' ? '公式同期済' : (busTimetable.sourceMode === 'cache' ? 'キャッシュ' : '内蔵ダイヤ')}
+                {#if busTimetable.fetchedAt}
+                  ・{busTimetable.fetchedAt.replace('T', ' ').slice(0, 16)}
+                {/if}
+              </div>
+            {/if}
+          </div>
+          <p class="text-xs text-m3-on-surface-variant">
+            大阪産業大学公式サイト（大学発⇒JR住道駅着）を24時間ごとに1回自動確認します。年度替わり直後など即時反映したい場合のみ手動更新してください（連打防止のため5分間隔）。
+          </p>
+          {#if busMessage}
+            <div role="status" class={`p-3 rounded-2xl text-xs font-semibold ${busIsError ? 'bg-m3-error-container text-m3-on-error-container' : 'bg-m3-tertiary-container text-m3-on-tertiary-container'}`}>
+              {busMessage}
+            </div>
+          {/if}
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <span class="text-[11px] font-mono text-m3-on-surface-variant">
+              {#if busTimetable}
+                平日 {busTimetable.weekday?.departures?.length ?? 0}便 / 特別 {busTimetable.weekdaySpecial?.departures?.length ?? 0}便 / 土曜 {busTimetable.saturday?.departures?.length ?? 0}便
+              {/if}
+            </span>
+            <button
+              type="button"
+              on:click={handleRefreshBusTimetable}
+              disabled={isRefreshingBus}
+              aria-disabled={isRefreshingBus}
+              aria-label="大学公式サイトからシャトルバス時刻表を手動更新"
+              class="m3-btn-outlined dads-target-xs"
+            >
+              {isRefreshingBus ? '更新中...' : '更新'}
+            </button>
           </div>
         </div>
 
