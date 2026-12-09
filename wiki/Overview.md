@@ -124,3 +124,7 @@ osucc-gateman-wails/
 | `bus_timetable_cache.json` | 大学公式バスページから取得した発車時刻表キャッシュ（`1-A` / `1-B` / 土曜 / 夏期） |
 | `academic_calendar_cache.json` | 大学公式学年暦 PDF から抽出した全日程（授業日・休講日・休日・試験・夏/冬/春期休業・振替授業）キャッシュ |
 | `bus_annual_calendar_cache.json` | 住道駅シャトルバス公式年間カレンダー PDF から抽出した 365 日分の運行種別キャッシュ |
+
+---
+
+> **さらに詳しい技術仕様・各ソースファイルの役割・今後の拡張構想**については、**[🧩 技術詳細・コード構成 (Architecture and Codebase)](Architecture-and-Codebase)** を参照してください。
