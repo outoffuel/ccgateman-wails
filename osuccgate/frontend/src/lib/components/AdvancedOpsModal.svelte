@@ -12,8 +12,8 @@
     GetAppVersion,
     CheckUpdate,
     ApplyUpdate,
-    GetBusTimetable,
-    RefreshBusTimetable
+    GetBusScheduleInfo,
+    RefreshBusScheduleInfo
   } from '../adminApi.js';
 
   export let selectedFiscalYear = new Date().getFullYear();
@@ -37,8 +37,8 @@
   let updateInfo = null;
   let updateCheckMessage = '';
 
-  // シャトルバス時刻表同期状態
-  let busTimetable = null;
+  // シャトルバス時刻表・学年暦・年間カレンダー同期状態
+  let busScheduleBundle = null;
   let isRefreshingBus = false;
   let busMessage = '';
   let busIsError = false;
@@ -51,25 +51,37 @@
       console.warn('Failed to get app version:', e);
     }
     try {
-      busTimetable = await GetBusTimetable();
+      busScheduleBundle = await GetBusScheduleInfo();
     } catch (e) {
-      console.warn('Failed to get bus timetable:', e);
+      console.warn('Failed to get bus schedule info:', e);
     }
   });
 
-  async function handleRefreshBusTimetable() {
+  function formatCalModeLabel(mode) {
+    if (mode === 'official') return '公式同期済';
+    if (mode === 'cache') return 'キャッシュ';
+    return '未取得';
+  }
+
+  async function handleRefreshBusSchedule() {
     isRefreshingBus = true;
     busMessage = '';
     busIsError = false;
     try {
-      const updated = await RefreshBusTimetable();
+      const updated = await RefreshBusScheduleInfo();
       if (updated) {
-        busTimetable = updated;
-        busMessage = `大学公式ページから最新時刻表を取得しました（平日 ${updated.weekday?.departures?.length ?? 0}便 / 土曜 ${updated.saturday?.departures?.length ?? 0}便）。`;
+        busScheduleBundle = updated;
+        const r = updated.resolved;
+        const ac = updated.academicCalendar;
+        const bc = updated.busCalendar;
+        busMessage = `同期完了：本日(${r?.date || '-'})は「${r?.scheduleLabel || '運行ダイヤ未確認'}」／学年暦 ${ac?.dayCount ?? 0}日・バス年間カレンダー ${bc?.dayCount ?? 0}日`;
       }
     } catch (err) {
       busIsError = true;
       busMessage = String(err?.message || err).replace(/^bus timetable refresh cooldown active:\s*/i, '');
+      try {
+        busScheduleBundle = await GetBusScheduleInfo();
+      } catch (_) {}
     } finally {
       isRefreshingBus = false;
     }
@@ -397,24 +409,58 @@
           </div>
         </div>
 
-        <!-- 0b. シャトルバス時刻表の手動同期 -->
+        <!-- 0b. シャトルバス運行ダイヤ・学年暦・年間カレンダーの手動同期 -->
         <div class="p-5 bg-m3-surface-container-low rounded-3xl border border-m3-outline-variant/60 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="font-bold text-m3-on-surface text-sm flex items-center gap-2">
-              <span>🚌</span> シャトルバス時刻表（大学公式同期）
+              <span>🚌</span> シャトルバス運行ダイヤ（学年暦・公式カレンダー連携）
             </div>
-            {#if busTimetable}
+            {#if busScheduleBundle?.resolved}
               <div class="text-[11px] font-mono font-bold px-3 py-1 rounded-full bg-m3-secondary-container text-m3-on-secondary-container">
-                {busTimetable.sourceMode === 'official' ? '公式同期済' : (busTimetable.sourceMode === 'cache' ? 'キャッシュ' : '内蔵ダイヤ')}
-                {#if busTimetable.fetchedAt}
-                  ・{busTimetable.fetchedAt.replace('T', ' ').slice(0, 16)}
-                {/if}
+                本日判定：{busScheduleBundle.resolved.scheduleLabel}
               </div>
             {/if}
           </div>
           <p class="text-xs text-m3-on-surface-variant">
-            大阪産業大学公式サイト（大学発⇒JR住道駅着）を24時間ごとに1回自動確認します。年度替わり直後など即時反映したい場合のみ手動更新してください（連打防止のため5分間隔）。
+            公式時刻表・学年暦PDF・住道駅バス年間カレンダーPDFを分離管理し、24時間ごとに1回自動更新します（連打防止のため手動更新は5分間隔）。
           </p>
+          {#if busScheduleBundle}
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-mono">
+              <div class="rounded-2xl bg-m3-surface-container-lowest border border-m3-outline-variant/50 px-3 py-2">
+                <div class="font-bold text-m3-on-surface">公式時刻表</div>
+                <div class="text-m3-on-surface-variant mt-0.5">
+                  {busScheduleBundle.timetable?.sourceMode === 'official' ? '公式同期済' : (busScheduleBundle.timetable?.sourceMode === 'cache' ? 'キャッシュ' : '内蔵ダイヤ')}
+                </div>
+                <div class="text-m3-on-surface-variant/80">
+                  平{busScheduleBundle.timetable?.weekday?.departures?.length ?? 0}/土{busScheduleBundle.timetable?.saturday?.departures?.length ?? 0}/夏{busScheduleBundle.timetable?.summer?.departures?.length ?? 0}便
+                </div>
+              </div>
+              <div class="rounded-2xl bg-m3-surface-container-lowest border border-m3-outline-variant/50 px-3 py-2">
+                <div class="font-bold text-m3-on-surface">大学学年暦PDF</div>
+                <div class="text-m3-on-surface-variant mt-0.5">
+                  {formatCalModeLabel(busScheduleBundle.academicCalendar?.sourceMode)}
+                  {#if busScheduleBundle.academicCalendar?.fiscalYear}
+                    （{busScheduleBundle.academicCalendar.fiscalYear}年度）
+                  {/if}
+                </div>
+                <div class="text-m3-on-surface-variant/80">
+                  抽出 {busScheduleBundle.academicCalendar?.dayCount ?? 0}日
+                </div>
+              </div>
+              <div class="rounded-2xl bg-m3-surface-container-lowest border border-m3-outline-variant/50 px-3 py-2">
+                <div class="font-bold text-m3-on-surface">バス年間カレンダーPDF</div>
+                <div class="text-m3-on-surface-variant mt-0.5">
+                  {formatCalModeLabel(busScheduleBundle.busCalendar?.sourceMode)}
+                  {#if busScheduleBundle.busCalendar?.fiscalYear}
+                    （{busScheduleBundle.busCalendar.fiscalYear}年度）
+                  {/if}
+                </div>
+                <div class="text-m3-on-surface-variant/80">
+                  抽出 {busScheduleBundle.busCalendar?.dayCount ?? 0}日
+                </div>
+              </div>
+            </div>
+          {/if}
           {#if busMessage}
             <div role="status" class={`p-3 rounded-2xl text-xs font-semibold ${busIsError ? 'bg-m3-error-container text-m3-on-error-container' : 'bg-m3-tertiary-container text-m3-on-tertiary-container'}`}>
               {busMessage}
@@ -422,16 +468,16 @@
           {/if}
           <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <span class="text-[11px] font-mono text-m3-on-surface-variant">
-              {#if busTimetable}
-                平日 {busTimetable.weekday?.departures?.length ?? 0}便 / 特別 {busTimetable.weekdaySpecial?.departures?.length ?? 0}便 / 土曜 {busTimetable.saturday?.departures?.length ?? 0}便
+              {#if busScheduleBundle?.resolved}
+                {busScheduleBundle.resolved.date}({busScheduleBundle.resolved.weekday})：{busScheduleBundle.resolved.reason}
               {/if}
             </span>
             <button
               type="button"
-              on:click={handleRefreshBusTimetable}
+              on:click={handleRefreshBusSchedule}
               disabled={isRefreshingBus}
               aria-disabled={isRefreshingBus}
-              aria-label="大学公式サイトからシャトルバス時刻表を手動更新"
+              aria-label="大学公式サイトから時刻表・学年暦・バス年間カレンダーを手動更新"
               class="m3-btn-outlined dads-target-xs"
             >
               {isRefreshingBus ? '更新中...' : '更新'}

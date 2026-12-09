@@ -29,6 +29,8 @@ export function GetAppVersion():Promise<string>;
 
 export function GetAvailableFiscalYears():Promise<Array<number>>;
 
+export function GetBusScheduleInfo():Promise<bus.BusScheduleBundle>;
+
 export function GetBusTimetable():Promise<bus.TimetableData>;
 
 export function GetCurrentFiscalYear():Promise<number>;
@@ -48,6 +50,8 @@ export function ImportUsersCSV():Promise<string>;
 export function PreviewCompactAdminNos(arg1:number,arg2:number,arg3:number):Promise<db.CompactionPreview>;
 
 export function ProcessSwipe(arg1:string):Promise<service.SwipeResponse>;
+
+export function RefreshBusScheduleInfo():Promise<bus.BusScheduleBundle>;
 
 export function RefreshBusTimetable():Promise<bus.TimetableData>;
 

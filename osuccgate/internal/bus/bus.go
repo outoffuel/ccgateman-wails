@@ -527,11 +527,7 @@ func DefaultTimetable() *TimetableData {
 			},
 		},
 		WeekdaySpecial: TimetableSchedule{
-			Title: "1-B.平日特別ダイヤ（4/2〜5/1 および 9/24〜10/2）",
-			DateRanges: []DateRange{
-				{StartMonth: 4, StartDay: 2, EndMonth: 5, EndDay: 1},
-				{StartMonth: 9, StartDay: 24, EndMonth: 10, EndDay: 2},
-			},
+			Title: "1-B.平日特別ダイヤ",
 			Departures: []DepartureTime{
 				{7, 30}, {7, 45}, {7, 55},
 				{8, 0}, {8, 17}, {8, 32}, {8, 42},

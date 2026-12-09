@@ -29,7 +29,7 @@ type HTTPServer struct {
 	spaHandler  http.Handler
 	dbManager   *db.DBManager
 	gateService *service.GateService
-	busService  *bus.Service
+	busManager  *bus.ScheduleManager
 	updater     *updater.Updater
 	adminPin    string
 	appVersion  string
@@ -58,10 +58,10 @@ func NewHTTPServer(dbMgr *db.DBManager, gateSvc *service.GateService, port int, 
 	}
 }
 
-func (s *HTTPServer) SetBusService(busSvc *bus.Service) {
+func (s *HTTPServer) SetBusManager(mgr *bus.ScheduleManager) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.busService = busSvc
+	s.busManager = mgr
 }
 
 func (s *HTTPServer) Start() {
@@ -116,7 +116,9 @@ func (s *HTTPServer) buildMux() *http.ServeMux {
 	// APIルート
 	handleWithCORS("/api/health", s.handleHealth)
 	handleWithCORS("/api/bus/timetable", s.handleBusTimetable)
+	handleWithCORS("/api/bus/schedule", s.handleBusSchedule)
 	handleWithCORS("/api/bus/refresh", s.handleRefreshBusTimetable)
+	handleWithCORS("/api/bus/schedule/refresh", s.handleRefreshBusSchedule)
 	handleWithCORS("/api/auth/verify", s.handleVerifyPIN)
 	handleWithCORS("/api/fiscal-years", s.handleGetFiscalYears)
 	handleWithCORS("/api/stats", s.handleGetStats)
@@ -243,13 +245,32 @@ func (s *HTTPServer) handleBusTimetable(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.mu.Lock()
-	busSvc := s.busService
+	mgr := s.busManager
 	s.mu.Unlock()
-	if busSvc == nil {
+	if mgr == nil {
 		s.jsonResponse(w, http.StatusOK, bus.DefaultTimetable())
 		return
 	}
-	s.jsonResponse(w, http.StatusOK, busSvc.GetTimetable())
+	s.jsonResponse(w, http.StatusOK, mgr.Timetable.GetTimetable())
+}
+
+func (s *HTTPServer) handleBusSchedule(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.mu.Lock()
+	mgr := s.busManager
+	s.mu.Unlock()
+	if mgr == nil {
+		tt := bus.DefaultTimetable()
+		s.jsonResponse(w, http.StatusOK, &bus.BusScheduleBundle{
+			Timetable: tt,
+			Resolved:  bus.ResolveBusSchedule(bus.NowJST(), tt, nil, nil),
+		})
+		return
+	}
+	s.jsonResponse(w, http.StatusOK, mgr.GetBundle(bus.NowJST()))
 }
 
 func (s *HTTPServer) handleRefreshBusTimetable(w http.ResponseWriter, r *http.Request) {
@@ -262,15 +283,15 @@ func (s *HTTPServer) handleRefreshBusTimetable(w http.ResponseWriter, r *http.Re
 		return
 	}
 	s.mu.Lock()
-	busSvc := s.busService
+	mgr := s.busManager
 	s.mu.Unlock()
-	if busSvc == nil {
+	if mgr == nil {
 		s.jsonResponse(w, http.StatusOK, bus.DefaultTimetable())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	data, err := busSvc.RefreshManual(ctx)
+	bundle, err := mgr.RefreshManual(ctx)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, bus.ErrRefreshCooldown) {
@@ -279,7 +300,41 @@ func (s *HTTPServer) handleRefreshBusTimetable(w http.ResponseWriter, r *http.Re
 		http.Error(w, err.Error(), status)
 		return
 	}
-	s.jsonResponse(w, http.StatusOK, data)
+	s.jsonResponse(w, http.StatusOK, bundle.Timetable)
+}
+
+func (s *HTTPServer) handleRefreshBusSchedule(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.checkPIN(r) {
+		http.Error(w, "Unauthorized PIN", http.StatusUnauthorized)
+		return
+	}
+	s.mu.Lock()
+	mgr := s.busManager
+	s.mu.Unlock()
+	if mgr == nil {
+		tt := bus.DefaultTimetable()
+		s.jsonResponse(w, http.StatusOK, &bus.BusScheduleBundle{
+			Timetable: tt,
+			Resolved:  bus.ResolveBusSchedule(bus.NowJST(), tt, nil, nil),
+		})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	bundle, err := mgr.RefreshManual(ctx)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, bus.ErrRefreshCooldown) {
+			status = http.StatusTooManyRequests
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+	s.jsonResponse(w, http.StatusOK, bundle)
 }
 
 func (s *HTTPServer) checkPIN(r *http.Request) bool {

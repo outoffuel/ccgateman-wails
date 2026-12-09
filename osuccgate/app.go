@@ -24,7 +24,7 @@ type App struct {
 	ctx         context.Context
 	dbManager   *db.DBManager
 	gateService *service.GateService
-	busService  *bus.Service
+	busManager  *bus.ScheduleManager
 	nfcReader   *nfc.NFCReader
 	httpServer  *server.HTTPServer
 	updater     *updater.Updater
@@ -160,21 +160,20 @@ func (a *App) startup(ctx context.Context) {
 	})
 	a.nfcReader.Start()
 
-	// 大学公式シャトルバス時刻表の定期同期サービス起動 (DBと同じディレクトリへキャッシュ保存)
-	busCachePath := filepath.Join(filepath.Dir(dbPath), "bus_timetable_cache.json")
-	a.busService = bus.NewService(busCachePath)
-	a.busService.Start()
+	// 大学公式シャトルバス時刻表・学年暦・バス年間カレンダーの分離定期同期サービス起動
+	a.busManager = bus.NewScheduleManager(filepath.Dir(dbPath))
+	a.busManager.Start()
 
 	// LAN向けWeb管理者サーバーの起動 (ポート 8080)
 	a.httpServer = server.NewHTTPServer(a.dbManager, a.gateService, 8080, a.adminPin, assets, a.updater, a.appVersion)
-	a.httpServer.SetBusService(a.busService)
+	a.httpServer.SetBusManager(a.busManager)
 	a.httpServer.Start()
 
 	// 自動アップデート再起動の直前にHTTPサーバ(ポート8080)等を解放し、新プロセスとのポート競合を防止
 	if a.updater != nil {
 		a.updater.OnBeforeRestart = func() {
-			if a.busService != nil {
-				a.busService.Stop()
+			if a.busManager != nil {
+				a.busManager.Stop()
 			}
 			if a.gateService != nil {
 				a.gateService.StopScheduler()
@@ -200,8 +199,8 @@ func (a *App) beforeClose(ctx context.Context) (prevent bool) {
 
 // shutdown is called at application termination
 func (a *App) shutdown(ctx context.Context) {
-	if a.busService != nil {
-		a.busService.Stop()
+	if a.busManager != nil {
+		a.busManager.Stop()
 	}
 	if a.gateService != nil {
 		a.gateService.StopScheduler()
@@ -490,18 +489,44 @@ func (a *App) UndoLastCompactAdminNos(fiscalYear int) (*db.UndoCompactionResult,
 
 // GetBusTimetable 最新の大学発⇒JR住道駅シャトルバス時刻表を返す
 func (a *App) GetBusTimetable() *bus.TimetableData {
-	if a.busService == nil {
+	if a.busManager == nil {
 		return bus.DefaultTimetable()
 	}
-	return a.busService.GetTimetable()
+	return a.busManager.Timetable.GetTimetable()
 }
 
-// RefreshBusTimetable 大学公式サイトから最新シャトルバス時刻表を手動取得する（連打防止クールダウン付き）
+// GetBusScheduleInfo 本日(JST)の自動判定済みバス運行ダイヤ・時刻表・各データソース同期状態を返す
+func (a *App) GetBusScheduleInfo() *bus.BusScheduleBundle {
+	if a.busManager == nil {
+		tt := bus.DefaultTimetable()
+		return &bus.BusScheduleBundle{
+			Timetable: tt,
+			Resolved:  bus.ResolveBusSchedule(bus.NowJST(), tt, nil, nil),
+		}
+	}
+	return a.busManager.GetBundle(bus.NowJST())
+}
+
+// RefreshBusTimetable 大学公式サイトから最新シャトルバス時刻表・学年暦・年間カレンダーを手動取得する（クールダウン付き）
 func (a *App) RefreshBusTimetable() (*bus.TimetableData, error) {
-	if a.busService == nil {
+	if a.busManager == nil {
 		return bus.DefaultTimetable(), nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	return a.busService.RefreshManual(ctx)
+	bundle, err := a.busManager.RefreshManual(ctx)
+	if bundle != nil && bundle.Timetable != nil {
+		return bundle.Timetable, err
+	}
+	return a.busManager.Timetable.GetTimetable(), err
+}
+
+// RefreshBusScheduleInfo 時刻表・学年暦・バス公式年間カレンダーを手動更新し、最新の判定済みバンドルを返す
+func (a *App) RefreshBusScheduleInfo() (*bus.BusScheduleBundle, error) {
+	if a.busManager == nil {
+		return a.GetBusScheduleInfo(), nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	return a.busManager.RefreshManual(ctx)
 }

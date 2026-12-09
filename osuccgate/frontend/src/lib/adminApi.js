@@ -11,6 +11,7 @@ import {
   GetAllUsers as wailsGetAllUsers,
   GetAppVersion as wailsGetAppVersion,
   GetAvailableFiscalYears as wailsGetAvailableFiscalYears,
+  GetBusScheduleInfo as wailsGetBusScheduleInfo,
   GetBusTimetable as wailsGetBusTimetable,
   GetCurrentFiscalYear as wailsGetCurrentFiscalYear,
   GetCurrentInsideUsers as wailsGetCurrentInsideUsers,
@@ -20,6 +21,7 @@ import {
   ImportLogsCSV as wailsImportLogsCSV,
   ImportUsersCSV as wailsImportUsersCSV,
   PreviewCompactAdminNos as wailsPreviewCompactAdminNos,
+  RefreshBusScheduleInfo as wailsRefreshBusScheduleInfo,
   RefreshBusTimetable as wailsRefreshBusTimetable,
   SaveCSVContent as wailsSaveCSVContent,
   SaveLedgerAudit as wailsSaveLedgerAudit,
@@ -327,7 +329,17 @@ export function GetBusTimetable() {
   return requestJSON('/api/bus/timetable');
 }
 
+export function GetBusScheduleInfo() {
+  if (isWailsAvailable()) return wailsGetBusScheduleInfo();
+  return requestJSON('/api/bus/schedule');
+}
+
 export function RefreshBusTimetable() {
   if (isWailsAvailable()) return wailsRefreshBusTimetable();
-  return requestJSON('/api/bus/refresh', { method: 'POST', timeoutMs: 30000 });
+  return requestJSON('/api/bus/refresh', { method: 'POST', timeoutMs: 45000 });
+}
+
+export function RefreshBusScheduleInfo() {
+  if (isWailsAvailable()) return wailsRefreshBusScheduleInfo();
+  return requestJSON('/api/bus/schedule/refresh', { method: 'POST', timeoutMs: 45000 });
 }

@@ -1,5 +1,71 @@
 export namespace bus {
 	
+	export class CalendarSyncStatus {
+	    fiscalYear: number;
+	    sourceUrl: string;
+	    fetchedAt: string;
+	    sourceMode: string;
+	    dayCount: number;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CalendarSyncStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.fiscalYear = source["fiscalYear"];
+	        this.sourceUrl = source["sourceUrl"];
+	        this.fetchedAt = source["fetchedAt"];
+	        this.sourceMode = source["sourceMode"];
+	        this.dayCount = source["dayCount"];
+	        this.lastError = source["lastError"];
+	    }
+	}
+	export class ResolvedSchedule {
+	    date: string;
+	    weekday: string;
+	    status: string;
+	    scheduleKey: string;
+	    scheduleLabel: string;
+	    decisionSource: string;
+	    reason: string;
+	    departures: DepartureTime[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ResolvedSchedule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.date = source["date"];
+	        this.weekday = source["weekday"];
+	        this.status = source["status"];
+	        this.scheduleKey = source["scheduleKey"];
+	        this.scheduleLabel = source["scheduleLabel"];
+	        this.decisionSource = source["decisionSource"];
+	        this.reason = source["reason"];
+	        this.departures = this.convertValues(source["departures"], DepartureTime);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class DateRange {
 	    startMonth: number;
 	    startDay: number;
@@ -110,6 +176,47 @@ export namespace bus {
 		    return a;
 		}
 	}
+	export class BusScheduleBundle {
+	    timetable?: TimetableData;
+	    resolved: ResolvedSchedule;
+	    academicCalendar: CalendarSyncStatus;
+	    busCalendar: CalendarSyncStatus;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusScheduleBundle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.timetable = this.convertValues(source["timetable"], TimetableData);
+	        this.resolved = this.convertValues(source["resolved"], ResolvedSchedule);
+	        this.academicCalendar = this.convertValues(source["academicCalendar"], CalendarSyncStatus);
+	        this.busCalendar = this.convertValues(source["busCalendar"], CalendarSyncStatus);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	
+	
+	
 
 }
 
