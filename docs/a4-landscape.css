@@ -1,0 +1,23 @@
+/* @theme a4-landscape */
+@import 'default';
+
+@page {
+  size: A4 landscape;
+  margin: 0;
+}
+
+section {
+  width: 1123px;
+  height: 794px;
+  padding: 22px 28px 18px 28px;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #1a1c1e;
+  font-family: "BIZ UDPGothic", "Meiryo", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  font-size: 12.2px;
+  line-height: 1.38;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}

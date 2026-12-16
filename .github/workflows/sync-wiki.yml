@@ -15,40 +15,47 @@ permissions:
 
 jobs:
   sync-wiki:
-    name: Publish repo wiki/ directory to GitHub Wiki
+    name: Publish repo wiki directory to GitHub Wiki
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository (source: ./wiki/)
-        uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v6
 
-      - name: Verify local wiki/ source files
+      - name: Verify local wiki source files
+        shell: bash
         run: |
-          if [ ! -d "wiki" ] || [ -z "$(ls -A wiki/*.md 2>/dev/null)" ]; then
+          set -euo pipefail
+          if [ ! -d "wiki" ] || [ -z "$(find wiki -maxdepth 1 -type f -name '*.md' -print -quit)" ]; then
             echo "::error::wiki/*.md files not found in repository."
             exit 1
           fi
-          echo "Publishing the following files from ./wiki/:"
-          ls -la wiki/*.md
+          echo "Publishing files from ./wiki/:"
+          ls -la wiki/
 
-      - name: Publish ./wiki/ directly to GitHub Wiki
+      - name: Publish wiki directory to GitHub Wiki
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          WIKI_URL="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.wiki.git"
+          set -euo pipefail
+
+          WIKI_URL="https://github.com/${{ github.repository }}.wiki.git"
+          BASIC_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
 
           rm -rf /tmp/wiki_publish
           mkdir -p /tmp/wiki_publish
-          cp -f wiki/*.md /tmp/wiki_publish/
+          cp -a wiki/. /tmp/wiki_publish/
 
           cd /tmp/wiki_publish
           git init -b master
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --local "http.https://github.com/.extraheader" "AUTHORIZATION: basic ${BASIC_AUTH}"
           git add -A
           git commit -m "docs(wiki): publish wiki/ from ${{ github.sha }}"
 
-          if ! git push --force "$WIKI_URL" master; then
-            echo "::error::Failed to push ./wiki/ to GitHub Wiki (${{ github.repository }}.wiki.git)."
-            echo "::error::GitHub only creates the Wiki endpoint after enabling Settings -> Features -> Wikis and saving at least one initial page in the Wiki tab."
+          if ! git push --force "${WIKI_URL}" HEAD:master; then
+            echo "::error::Failed to push ./wiki/ to GitHub Wiki (${WIKI_URL})."
+            echo "::error::Check Settings -> Features -> Wikis and ensure at least one initial page exists in the Wiki tab."
             exit 1
           fi
